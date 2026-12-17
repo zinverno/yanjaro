@@ -10,7 +10,9 @@ if sys.platform == 'win32':
     if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise RuntimeError('Use a disposable CI runner')
     import faulthandler
-    faulthandler.dump_traceback_later(90, repeat=True)
+    import ctypes
+    faulthandler.dump_traceback_later(180, exit=True)
+    assert ctypes.windll.kernel32.SetDefaultDllDirectories(0x1000)
 else:
     profile = Path(sys.argv[2]).resolve().parent / 'profile'
     os.environ['HOME'] = str(profile)
@@ -294,4 +296,8 @@ try:
     print('Full track, automatic advance, switches, recovery OK', times, flush=True)
 finally:
     (out / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    print('Closing all sessions', flush=True)
+    if WINDOWS:
+        faulthandler.dump_traceback_later(35, exit=True)
     sources.close()
+    print('Sessions closed', flush=True)

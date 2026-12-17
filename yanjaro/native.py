@@ -12,8 +12,11 @@ CHILD = {'creationflags': subprocess.CREATE_NO_WINDOW} if WINDOWS else {}
 
 
 def prepare_runtime():
+    global _qt_directory
     if WINDOWS and (BIN / 'python313._pth').is_file():
         # Keep ctypes.util.find_library (python-mpv) and Qt out of the launch directory.
+        # The GUI launcher excludes PATH for LoadLibrary. QML plugins need Qt's private DLLs.
+        _qt_directory = os.add_dll_directory(BIN / 'PySide6')
         os.environ['PATH'] = str(BIN)
         os.environ.pop('SAREO_VOLUME_PROFILES', None)
         for key in ('QML2_IMPORT_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_QUICK_BACKEND',

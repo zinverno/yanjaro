@@ -86,8 +86,9 @@ try {
         }
     }
     $evidence.installedFiles = @(Get-ChildItem "$dist\app" -File -Recurse).Count
-    Test-Shortcut
+    try { Test-Shortcut } catch { $shortcutFailure = $_; Write-Warning $_ }
     Test-Session 'full' '1'
+    if ($shortcutFailure) { throw $shortcutFailure }
     Invoke-Setup $installer
     Test-Session 'restored' '1.5'
     Invoke-Setup "$appDir\unins000.exe"
