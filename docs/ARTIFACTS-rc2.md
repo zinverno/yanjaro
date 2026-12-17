@@ -1,6 +1,6 @@
 # Локальные артефакты rc2 — 2026-10-07
 
-Каталог проекта: `/home/zinvernix/projects/yanjaro-music`. Ничего из перечисленного не опубликовано в Release/AUR. Архив source — локальный snapshot, не опубликованный Git-тег. После сборки отчёты дополнялись результатами; приложение внутри артефактов заморожено.
+Каталог проекта: `${YANJARO_CHECKOUT}`. Ничего из перечисленного не опубликовано в Release/AUR. Архив source — локальный snapshot, не опубликованный Git-тег. После сборки отчёты дополнялись результатами; приложение внутри артефактов заморожено.
 
 Предыдущий rc2-1 сохранён без изменения содержимого (старые source/wheel/sdist перенесены в архив):
 
@@ -23,12 +23,12 @@ Manjaro Stable, системный Python 3.14.7, PySide6/Qt 6.11.2, python-mpv 
 
 ```sh
 bwrap --ro-bind / / --dev /dev \
-  --bind /home/zinvernix/projects/yanjaro-music /home/zinvernix/projects/yanjaro-music \
+  --bind ${YANJARO_CHECKOUT} ${YANJARO_CHECKOUT} \
   --bind /tmp /tmp \
   --ro-bind /tmp/yanjaro-rc2-system/var/lib/pacman/local /var/lib/pacman/local \
   --setenv PATH /tmp/yanjaro-rc2-build-venv/bin:/usr/bin:/bin \
   --setenv XDG_CACHE_HOME /tmp/yanjaro-rc2-build-cache \
-  --chdir /home/zinvernix/projects/yanjaro-music/dist/native \
+  --chdir ${YANJARO_CHECKOUT}/dist/native \
   makepkg --force --cleanbuild
 ```
 

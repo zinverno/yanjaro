@@ -47,7 +47,7 @@ GPL-3.0-or-later владельца и тексты включённых лиц�
 Команды владельцу, если Docker уже доступен (устанавливать/перенастраивать ОС в этом задании не требуется):
 
 ```sh
-cd /home/zinvernix/projects/yanjaro-music
+cd ${YANJARO_CHECKOUT}
 ./scripts/check-clean.sh arch
 ./scripts/check-clean.sh manjaro
 ```

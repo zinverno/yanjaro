@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-if [ -d "$PWD/.runtime/usr/lib" ]; then
-    export LD_LIBRARY_PATH="$PWD/.runtime/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+cd "$(dirname "$0")"
+if [ -x .venv/bin/python ]; then
+    exec .venv/bin/python -m yanjaro "$@"
 fi
-exec .venv/bin/python -m yanjaro "$@"
+exec "$HOME/.local/share/Sareo-Beta01.3/bin/sareo" "$@"

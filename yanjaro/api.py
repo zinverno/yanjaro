@@ -5,7 +5,7 @@ SDK models (which retain the authenticated client) never cross into QML.
 
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from threading import Event
 from urllib.parse import urlsplit
 
@@ -16,12 +16,7 @@ from yandex_music.utils.request import Request
 from .catalog import classify
 
 
-class ApiError(Exception):
-    """A fixed, safe message, never a server response or a URL."""
-
-
-class InvalidAccount(ApiError):
-    pass
+from .providers import ApiError, InvalidAccount, Page, Track, Stream, Capabilities
 
 
 class AccountRequest(Request):
@@ -71,40 +66,6 @@ def safe_error(exc):
 
 
 @dataclass(frozen=True)
-class Track:
-    id: str
-    title: str
-    artist: str
-    duration: float
-    available: bool
-    album_id: str = ""
-    cover: str = ""
-    artists: tuple = ()
-    album_title: str = ""
-
-    def row(self, detail=""):
-        return dict(id=self.id, title=self.title, detail=detail or self.artist,
-                    artist=self.artist, cover=self.cover, artists=list(self.artists), albumId=self.album_id, albumTitle=self.album_title,
-                    duration=self.duration, available=self.available, kind="track")
-
-
-@dataclass(frozen=True)
-class Page:
-    rows: list
-    more: bool = False
-    note: str = ""
-    total: int = -1
-    ids: tuple[str, ...] = ()
-    meta: dict = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class Stream:
-    track: Track
-    url: str = field(repr=False)
-
-
-@dataclass(frozen=True)
 class WaveBatch:
     station: str
     batch: str
@@ -114,11 +75,17 @@ class WaveBatch:
 def artwork(uri, size='300x300'):
     if not isinstance(uri, str) or not uri:
         return ''
+    if any(c.isspace() or not c.isprintable() or c in '\\?#@' for c in uri):
+        return ''
     url = uri if uri.startswith('https://') else 'https://' + uri.lstrip('/')
     url = url.replace('%%', size)
-    parsed = urlsplit(url)
-    if (parsed.scheme != 'https' or parsed.hostname not in {'avatars.yandex.net', 'avatars.mds.yandex.net'}
-            or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.port not in (None, 443)):
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme != 'https' or parsed.hostname not in {
+                'avatars.yandex.net', 'avatars.mds.yandex.net', 'music-avatars.music.yandex.net'}
+                or parsed.port not in (None, 443) or not parsed.path.startswith('/')):
+            return ''
+    except ValueError:
         return ''
     return url
 
@@ -129,10 +96,13 @@ def artist_links(artists):
 
 def track_model(track):
     albums = getattr(track, 'albums', None) or []
+    image = artwork(getattr(track, 'cover_uri', None), '100x100')
+    if not image and albums:
+        image = artwork(getattr(albums[0], 'cover_uri', None), '100x100')
     return Track(str(track.id), track.title or 'Без названия',
                  ', '.join(a.name for a in track.artists or []),
                  (track.duration_ms or 0) / 1000, track.available is True,
-                 str(albums[0].id) if albums else '', artwork(getattr(track, 'cover_uri', None), '100x100'),
+                 str(albums[0].id) if albums else '', image,
                  artist_links(track.artists), getattr(albums[0], 'title', '') or '' if albums else '')
 
 
@@ -143,7 +113,7 @@ def entity_row(entity, kind):
     cover = getattr(entity, 'cover', None)
     uri = getattr(cover, 'uri', '') if cover else ''
     return dict(id=str(entity.id), kind=kind, title=(entity.name if kind == 'artist' else entity.title) or 'Без названия',
-                cover=artwork(uri or getattr(entity, 'cover_uri', '') or getattr(entity, 'og_image', '')),
+                cover=artwork(uri) or artwork(getattr(entity, 'cover_uri', '')) or artwork(getattr(entity, 'og_image', '')),
                 artist=', '.join(a.name for a in artists), artists=list(artist_links(artists)),
                 detail='Исполнитель' if kind == 'artist' else ', '.join(a.name for a in artists),
                 year=getattr(entity, 'year', None) or '', duration=0, available=True)
@@ -162,6 +132,9 @@ def station_row(station):
 
 
 class MusicApi:
+    capabilities = Capabilities(covers='remote', profiles='external', stations=True, recommendation_source='Яндекс Музыка')
+    describe_error = staticmethod(safe_error)
+
     def __init__(self, client=None):
         private_logging()
         self.client = client or Client(request=AccountRequest(timeout=8))
@@ -169,7 +142,7 @@ class MusicApi:
         self._likes = []
 
     def login(self, on_code, cancel: Event):
-        code = self.client.request_device_code(device_name="Yanjaro Music")
+        code = self.client.request_device_code(device_name="Sareo")
         url = urlsplit(code.verification_url)
         if (url.scheme != "https" or url.hostname not in
                 {"oauth.yandex.ru", "oauth.yandex.com", "ya.ru", "passport.yandex.ru"}
@@ -315,6 +288,7 @@ class MusicApi:
                 for position, track in enumerate(tracks, 1):
                     row = track_model(track).row()
                     row.update(albumId=str(album.id), albumTitle=album.title,
+                               cover=row['cover'] or artwork(getattr(album, 'cover_uri', ''), '100x100'),
                                section=f'Диск {disc}' if len(album.volumes) > 1 else '',
                                key=f'{disc}:{position}:{track.id}')
                     rows.append(row)
@@ -380,6 +354,13 @@ class MusicApi:
         self._require_login()
         if not str(id).isdigit():
             raise ApiError('Некорректный источник подбора.')
+        if kind == 'similar':
+            result = self.client.tracks_similar(id)
+            if not result:
+                return []
+            if str(getattr(result.track, 'id', '')) != str(id):
+                raise ApiError('Сервис вернул подборку для другой песни. Попробуйте ещё раз.')
+            return [track_model(t).row() for t in (result.similar_tracks or [])[:40]]
         if kind == 'artist':
             result = self.client.artists_tracks(id, page=0, page_size=20)
             return [track_model(t).row() for t in result.tracks[:20]] if result else []

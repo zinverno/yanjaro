@@ -9,7 +9,7 @@ import tempfile
 
 import secretstorage
 
-from .api import ApiError
+from .providers import ApiError
 
 
 def data_path(kind, name):
@@ -71,7 +71,7 @@ class SecretStore:
                 if operation == 'read':
                     return items[0].get_secret().decode() if items else None
                 if operation == 'write':
-                    collection.create_item('Yanjaro — аккаунт Яндекс Музыки', self.attributes,
+                    collection.create_item('Sareo — аккаунт Яндекс Музыки', self.attributes,
                                            secret.encode(), replace=True)
                 elif operation == 'delete':
                     for item in items:

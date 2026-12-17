@@ -1,4 +1,5 @@
-include README.md VALIDATION.md LICENSE LICENSE-STATUS.md requirements.lock run.sh
-recursive-include docs *.md *.png
-recursive-include packaging PKGBUILD.in sdk-source.json yanjaro yanjaro.desktop
-recursive-include scripts *.py *.sh
+include README.md README.en.md LICENSE LICENSE-STATUS.md requirements.lock run.sh
+include packaging/yanjaro.desktop packaging/install.sh packaging/launch.sh packaging/build-audio.sh scripts/build-beta.py
+include docs/start.md docs/start.en.md docs/development.md docs/use.md docs/screens.md docs/sound.md docs/Yanjaro-rc4.md
+recursive-include docs/images *.png
+recursive-include tests *.py *.json

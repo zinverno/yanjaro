@@ -1,67 +1,59 @@
+import os
 import sys
 import argparse
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication, QIcon
-from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
-from .api import private_logging
-from .controller import PlaybackController
-from .player import Player
-from .desktop import Instance, ArtworkNetwork
-from .storage import SecretStore
+from .desktop import Instance
+from .sources import Sources
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Yanjaro Music — неофициальный клиент Яндекс Музыки")
+    # Match the local launcher before the first DSP import. Respect explicit overrides.
+    for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS'):
+        os.environ.setdefault(key, '1')
+    parser = argparse.ArgumentParser(description="Sareo · Music is a place · Zinverno Labs")
     parser.add_argument("--capture-ui", metavar="DIRECTORY", help="сохранить экраны после входа и запуска музыки, без снимков системных уведомлений")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--open-music", action="store_true", help="локальная исследовательская коллекция FMA")
+    source.add_argument("--my-music", action="store_true", help="личная коллекция и локальный анализ файлов")
+    source.add_argument("--listening", action="store_true", help="Sareo Listening Collection")
     options = parser.parse_args()
-    private_logging()
+    os.umask(0o077)
     # Unhandled third-party exceptions may contain tokens or signed URLs.
     sys.excepthook = lambda *_: print("Внутренняя ошибка клиента; подробности скрыты для защиты данных.", file=sys.stderr)
     QQuickStyle.setStyle("Fusion")
     app = QGuiApplication(sys.argv)
     app.setApplicationName("yanjaro")
-    app.setApplicationDisplayName("Yanjaro Music")
+    app.setApplicationDisplayName("Sareo")
     app.setDesktopFileName("yanjaro")
-    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icons") / "yanjaro.svg")))
+    app.setWindowIcon(QIcon.fromTheme("audio-x-generic", QIcon(str(Path(__file__).with_name("icons") / "music.svg"))))
     instance = Instance()
     try:
         if not instance.acquire():
             return 0
     except RuntimeError:
-        print("Не удалось запустить единственный экземпляр Yanjaro. Проверьте доступ к каталогу сеанса.", file=sys.stderr)
+        print("Не удалось запустить единственный экземпляр Sareo. Проверьте доступ к каталогу сеанса.", file=sys.stderr)
         return 1
-    controller = PlaybackController(Player(), store=SecretStore())
-    engine = QQmlApplicationEngine()
-    artwork_network = ArtworkNetwork()
-    engine.setNetworkAccessManagerFactory(artwork_network)
-    engine.setInitialProperties({"music": controller})
-    engine.load(Path(__file__).with_name("Main.qml"))
-    if not engine.rootObjects():
-        controller.close()
-        instance.close()
-        return 1
-    window = engine.rootObjects()[0]
-    def activate():
-        window.showNormal()
-        window.raise_()
-        window.requestActivate()
-    instance.activated.connect(activate)
-    from .mpris import Mpris
-    mpris = Mpris(controller, activate, app.quit)
-    if options.capture_ui:
-        from .capture import Capture
-        capture = Capture(controller, window, options.capture_ui)
-    controller.restore_account()
+    sources = Sources(app)
     try:
+        key = ('open' if options.open_music else 'personal' if options.my_music else
+               'listening' if options.listening else 'account' if options.capture_ui else None)
+        try:
+            sources.start(key)
+        except ImportError:
+            print("Проверьте установку модуля локальной музыки.", file=sys.stderr)
+            return 1
+        instance.activated.connect(sources.activate)
+        if options.capture_ui:
+            from .capture import Capture
+            capture = Capture(sources.active.controller,sources.active.window,options.capture_ui)
         return app.exec()
     finally:
-        mpris.close()
-        controller.close()
+        sources.close()
         instance.close()
-        del engine
 
 
 if __name__ == "__main__":

@@ -119,6 +119,69 @@ class NavigationTests(unittest.TestCase):
         finally:
             gate.set()
 
+    def test_first_play_and_radio_replacement_stop_only_a_previous_track(self):
+        c = self.c
+        self.api.wave_batch.return_value = WaveBatch("radio", "ready", self.tracks[:4])
+        with patch.object(self.player, "stop", wraps=self.player.stop) as stop:
+            c.play("2")
+            until(lambda:c.play_session is not None)
+            stop.assert_not_called()
+            scenes = []
+            c.studio.changed.connect(lambda:scenes.append(c.studio.current.get("id")))
+            c.start_wave("radio")
+            until(lambda:c.state["currentId"]=="0" and c.play_session is not None)
+            self.assertNotIn(None, scenes)
+            stop.assert_called_once()
+            c.next_wave()
+            until(lambda:c.state["currentId"]=="1" and c.play_session is not None)
+            self.assertEqual(stop.call_count, 2)
+
+    def test_station_waits_for_playable_batch_and_does_not_replace_queue_on_error(self):
+        c = self.c
+        c.play('2')
+        until(lambda:c.play_session is not None)
+        stream, old = c.play_session, c.queue
+        notes = []
+        c.notice.connect(notes.append)
+        self.api.wave_batch.side_effect = [RuntimeError('SECRET'), WaveBatch('radio','empty',[])]
+        for expected in (1,2):
+            c.start_wave('radio')
+            c.start_wave('radio')
+            self.assertTrue(c.state['startingStation'])
+            self.assertIs(c.play_session,stream)
+            until(lambda:not c.state['startingStation'])
+            self.assertEqual(self.api.wave_batch.call_count,expected)
+            self.assertEqual(len(notes),expected)
+            self.assertNotIn('SECRET',notes[-1])
+            self.assertEqual(c.state['currentId'],'2')
+            self.assertIs(c.queue,old)
+            self.assertIs(c.play_session,stream)
+            self.assertTrue(self.player.state['loaded'])
+        self.api.wave_batch.side_effect = None
+        self.api.wave_batch.return_value = WaveBatch('radio','ok',self.tracks[:3])
+        ready,release = threading.Event(),threading.Event()
+        def delayed(*args, **kwargs):
+            ready.set()
+            release.wait(3)
+            return self.api.wave_batch.return_value
+        self.api.wave_batch.side_effect = delayed
+        c.start_wave('radio')
+        job = c.station_request[2]
+        try:
+            self.assertTrue(ready.wait(2))
+            c.pause()
+        finally:
+            release.set()
+        job.result(timeout=3)
+        APP.processEvents()
+        self.api.wave_batch.side_effect = None
+        self.assertIs(c.play_session,stream)
+        self.assertFalse(c.state['startingStation'])
+        c.start_wave('radio')
+        until(lambda:c.state['currentId']=='0' and c.play_session is not None)
+        self.assertEqual(c.wave_station,'radio')
+        self.assertFalse(c.queue)
+
     def test_wave_crosses_batch_boundary_with_correct_feedback_and_bounded_failure(self):
         self.api.wave_batch.side_effect = [WaveBatch('station', 'one', self.tracks[:2]),
             WaveBatch('station', 'two', self.tracks[2:6]), RuntimeError('SECRET'),
@@ -180,12 +243,17 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in self.c.content['rows']], ['1', '2'])
         self.assertEqual([r['id'] for r in self.c.queue], ['0'])
 
-    def test_unavailable_collection_cannot_leave_previous_track_playing(self):
+    def test_unavailable_collection_rejects_replacement_before_stopping_playback(self):
         self.c.play('2')
         until(lambda: self.c.play_session is not None)
         self.c.pages['likes'].update(rows=[dict(self.tracks[0].row(), available=False)],
                                      ids=('0',), status='ready')
+        previous, stream = self.c.queue, self.c.play_session
+        messages = []
+        self.c.notice.connect(messages.append)
         self.c.play_collection(False)
-        self.assertFalse(self.player.state['loaded'])
-        self.assertEqual(self.c.state['currentId'], '')
-        self.assertIn('нет доступных', self.c.state['playerError'])
+        self.assertTrue(self.player.state['loaded'])
+        self.assertEqual(self.c.state['currentId'], '2')
+        self.assertIs(self.c.queue, previous)
+        self.assertIs(self.c.play_session, stream)
+        self.assertIn('недоступна', messages[-1])

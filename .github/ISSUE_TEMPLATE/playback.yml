@@ -1,0 +1,32 @@
+name: Ошибка в плеере
+description: Установка, воспроизведение, интерфейс или импорт
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Обсуждение публичное. Удали имена, пути, токены и ссылки входа. Не загружай сюда музыку, каталоги профиля или сведения об уязвимости.
+  - type: input
+    id: version
+    attributes:
+      label: Версия Sareo и дистрибутив Linux
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести проблему?
+      description: Какие действия привели к ошибке? Повторяется ли она после перезапуска?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Что ожидалось и что произошло?
+      description: Если была задержка, уточни, что случилось со звуком, движением и кнопками.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Графика, звуковая система и формат записи, если известны
+      placeholder: Wayland, Radeon, PipeWire, FLAC

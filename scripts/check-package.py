@@ -44,7 +44,7 @@ for name in sorted(actual):
 for name in names:
     if name == 'usr/bin/yanjaro' or name.startswith('usr/lib/yanjaro/yanjaro/') and Path(name).suffix in {'.py','.qml'}:
         body=subprocess.check_output(['bsdtar','-xOf',str(package),name])
-        assert b'/home/zinvernix/' not in body and b'.venv/' not in body, name
+        assert not re.search(rb'/home/[^/\s]+/', body) and b'.venv/' not in body, name
         assert not re.search(rb'\by[01]_[A-Za-z0-9_-]{24,}', body), 'Possible OAuth token in ' + name
         assert not re.search(rb'https?://[^\s\x22\x27]+/(?:get-mp3|get-opus)/', body), 'Possible audio URL in ' + name
 metadata=subprocess.check_output(['bsdtar','-xOf',str(package),'.PKGINFO'],text=True)

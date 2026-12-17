@@ -6,7 +6,7 @@ ColumnLayout {
     id: experiment
     required property var music
     required property var viewState
-    Label { text: "Конечный микс до 30 песен. Правила отбора и порядок Yanjaro; каталог и звук — Яндекс. Превосходство над «Моей волной» не доказано."; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: Theme.secondary; font.pixelSize: Theme.caption }
+    Label { text: "Конечный микс до 30 песен. Правила отбора и порядок Sareo; каталог и звук — Яндекс. Превосходство над «Моей волной» не доказано."; wrapMode: Text.WordWrap; Layout.fillWidth: true; color: Theme.secondary; font.pixelSize: Theme.caption }
     RowLayout {
         Layout.fillWidth: true
         ActionButton { text: "Собрать новый"; primary: true; enabled: experiment.viewState.pageStatus !== "loading"; onClicked: experiment.music.build_mix() }
