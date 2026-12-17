@@ -27,6 +27,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg
           python3 packaging/windows/fixtures.py dist/fixtures
           python3 packaging/windows/build.py native dist
+      - run: python3 packaging/windows/build.py materials dist
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Sareo-sources
+          path: dist/Sareo-sources.zip
+          compression-level: 0
+          retention-days: 3
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: native

@@ -2,7 +2,7 @@
 from pathlib import Path
 from time import monotonic, sleep
 import json
-import os
+import tempfile
 import sys
 
 start = monotonic()
@@ -65,10 +65,11 @@ try:
     assert not lib.failed
     assert owner_record(first)['title'] == 'Спектр 1'
     assert len(decode(first)) > 0
+    print('FFmpeg and metadata OK', flush=True)
     lib.add([QUrl.fromLocalFile(str(first))], True)
     until(lambda: not lib.busy, 'import')
     assert c.api.tracks, (lib.note, lib.details)
-    key = next(iter(c.api.tracks))
+    key = next(k for k, p in c.api.files.items() if p == first)
     assert cover(first, c.api.stamps[key], 64)
     t = monotonic()
     c.show('files')
@@ -77,11 +78,164 @@ try:
     report['clock_ms'] = round((monotonic() - t) * 1000)
     c.show('home')
     motion = c.studio.motion
+    from yanjaro.relief import decode as page
+    from threading import Event
+    page(c.api.visual_source(key), 0, Event())
+    print('Verified page OK', flush=True)
     until(lambda: motion.atPlayer() and motion.measured, 'motion')
     assert window.findChild(QObject, 'paper').property('hardware')
     report['motion'] = motion.atPlayer()[:9]
     screenshot('listen')
     print(report, flush=True)
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from yanjaro.providers import ApiError
+
+    def wait_ms(ms):
+        deadline = monotonic() + ms / 1000
+        until(lambda: monotonic() >= deadline, 'frame')
+
+    def add(paths):
+        lib.add([QUrl.fromLocalFile(str(p)) for p in paths], True)
+        assert lib.busy
+        until(lambda: not lib.busy, 'import', 80)
+        assert not lib.failed, lib.note
+
+    def item(name):
+        obj = window.findChild(QObject, name)
+        assert obj, name
+        return obj
+
+    def goto(name):
+        btn = item(name)
+        assert btn.isVisible(), name
+        btn.clicked.emit()
+        wait_ms(520)
+
+    def playing(k):
+        return (c.state['currentId'] == k and c.player.state['loaded'] and not c.state['loading']
+                and not c.player.state['paused'] and c.player.state['position'] > 0)
+
+    def compare():
+        report['files'] = {k: c.api.sounds[k].digest for k in keys}
+        report['neighbors'] = {k: j.neighbors(k) for k in keys}
+        report['route'] = [r['id'] for r in j.route]
+        readings = {}
+        for k in keys[:3]:
+            m = page(c.api.visual_source(k), 0, Event())
+            readings[k] = [list(map(float, m.at(t))) for t in (1, 4.25, 8, 12.5)]
+        report['samples'] = readings
+
+    player = c.player.state
+    c.set_paused(True)
+    until(lambda: player['paused'], 'pause')
+    c.seek(5)
+    until(lambda: abs(player['position'] - 5) < .35 and not player['seeking'], 'paused seek')
+    assert player['paused']
+    c.play_resume()
+    until(lambda: playing(key), 'resume')
+    c.seek(2)
+    until(lambda: 1.8 < player['position'] < 4 and not player['seeking'], 'active seek')
+    c.volume(32)
+    until(lambda: player['volume'] == 32, 'volume')
+    window.requestActivate()
+    until(window.isActive, 'active')
+    QTest.keyClick(window, Qt.Key_F6)
+    until(lambda: item('pauseButton').hasActiveFocus(), 'F6')
+    QTest.keyClick(window, Qt.Key_F11)
+    until(lambda: window.property('listening'), 'F11')
+    wait_ms(550)
+    screenshot('fullscreen')
+    QTest.keyClick(window, Qt.Key_F11)
+    until(lambda: not window.property('listening'), 'F11 exit')
+    c.set_paused(True)
+    add([media])
+    assert len(c.api.tracks) == 9, (lib.note, lib.details)
+    add([first, media / 'Образец 2.flac', media / 'Образец 3.wav', first])
+    assert len(c.api.tracks) == 9
+    keys = sorted(c.api.tracks, key=lambda k: c.api.tracks[k].title)
+    assert keys[0] == key
+    assert all(c.api.tracks[k].artist == 'Синтез' for k in keys)
+    assert cover(c.api.files[keys[1]], c.api.stamps[keys[1]], 64)
+    goto('navFiles')
+    screenshot('library')
+    print('Transport, keyboard and folder OK', flush=True)
+    j = c.studio.journey
+    goto('atlasMode2')
+    until(lambda: j.graph and len(j.graph.rows) == 9 and 'map' not in c.studio.jobs, 'graph')
+    sound_map = item('soundMap')
+    assert sound_map.isVisible()
+    before = sound_map.property('span')
+    sound_map.zoom(1.5, 350, 240)
+    until(lambda: sound_map.property('span') > before, 'zoom')
+    wait_ms(500)
+    screenshot('map')
+    goto('atlasMode0')
+    j.prepare('Journey', [keys[0], keys[-1]], 2, .35, 0, False)
+    until(lambda: 'trip' not in c.studio.jobs, 'route')
+    assert len(j.route) >= 2, j.note
+    wait_ms(400)
+    screenshot('path')
+    j.save_route()
+    assert j.saved
+    c.show('resonance')
+    c.studio.build('Resonance', .8, .5, .5)
+    until(lambda: bool(c.pages['resonance']['rows']), 'similar')
+    wait_ms(480)
+    screenshot('similar')
+    compare()
+    c.studio.option('playerPinned', True)
+    if key not in c.liked_ids:
+        c.toggle_like(key, c.api.tracks[key].album_id)
+    until(lambda: key in c.liked_ids, 'favorite')
+    print('Map, similar and route OK', flush=True)
+    c.show('files')
+    seq = [r['id'] for r in c.pages['files']['rows']]
+    c.play(seq[1])
+    until(lambda: playing(seq[1]), 'full song')
+    until(lambda: playing(seq[2]), 'automatic advance', 28)
+    times = []
+    for i in range(20):
+        target = seq[(i + 3) % len(seq)]
+        t = monotonic()
+        c.play(target)
+        until(lambda: playing(target), 'switch', 10)
+        times.append(round((monotonic() - t) * 1000))
+    report['switch_ms'] = times
+    c.set_paused(True)
+    until(lambda: player['paused'], 'pause after switches')
+    lost = next(k for k in keys if k != target and k != key and k != seq[(i + 4) % len(seq)])
+    original = c.api.files[lost]
+    sandbox = tempfile.TemporaryDirectory()
+    c.api.files[lost] = Path(sandbox.name) / original.name
+    try:
+        try:
+            c.api.stream(lost)
+        except ApiError:
+            report['missing'] = 'rejected'
+        else:
+            raise AssertionError('missing media')
+        c.api.files[lost].write_bytes(b'changed')
+        try:
+            c.api.stream(lost)
+        except ApiError:
+            report['replaced'] = 'rejected'
+        else:
+            raise AssertionError('changed media')
+    finally:
+        c.api.files[lost] = original
+        sandbox.cleanup()
+    lib.add([QUrl.fromLocalFile(str(media))], True)
+    lib.cancel()
+    until(lambda: not lib.busy, 'cancel')
+    assert lib.canResume
+    lib.retry()
+    until(lambda: not lib.busy, 'resume import')
+    assert not lib.canResume and len(c.api.tracks) == 9
+    lib.add([QUrl.fromLocalFile(str(media))], True)
+    assert lib.busy
+    report['suite'] = 'ok'
+    print('Full track, automatic advance, switches, recovery OK', times, flush=True)
 finally:
     (out / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     sources.close()

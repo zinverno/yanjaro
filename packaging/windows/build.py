@@ -16,6 +16,7 @@ NATIVE = OUT / 'native'
 CACHE = OUT / 'cache'
 APP = OUT / 'app'
 INPUTS = json.loads((HERE / 'inputs.json').read_text(encoding='utf-8'))
+SOURCES = json.loads((HERE / 'sources.json').read_text(encoding='utf-8'))
 
 
 def digest(path):
@@ -24,7 +25,7 @@ def digest(path):
 
 
 def fetch(name):
-    item = INPUTS[name]
+    item = (INPUTS | SOURCES)[name]
     path = CACHE / name
     CACHE.mkdir(parents=True, exist_ok=True)
     if not path.exists():
@@ -54,6 +55,25 @@ def native():
     hashes = {p.name: digest(p) for p in NATIVE.iterdir() if p.suffix == '.exe'}
     if hashes != json.loads((HERE / 'native.json').read_text(encoding='utf-8')):
         raise ValueError(f'Native build changed: {hashes}')
+
+
+def materials():
+    """Keep the upstream code available beside the installer, even after CI expires."""
+    NATIVE.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(OUT / 'Sareo-sources.zip', 'w') as bundle, zipfile.ZipFile(
+            NATIVE / 'Qt-notices.zip', 'w', compression=zipfile.ZIP_DEFLATED) as notices:
+        for name in (*SOURCES, 'ffmpeg-8.0.4.tar.xz', 'engine-recipe.tar.gz'):
+            path = fetch(name)
+            bundle.write(path, name)
+            if '-everywhere-src-' in name:
+                with tarfile.open(path) as src:
+                    for entry in src:
+                        p = Path(entry.name)
+                        if entry.isfile() and ('LICENSES' in p.parts or p.name.lower().startswith(
+                                ('license', 'copyright', 'copying', 'qt_attribution', 'notice', 'authors', 'ftl.txt'))):
+                            notices.writestr(entry.name, src.extractfile(entry).read())
+        for name in ('sources.json', 'inputs.json', 'native.json', 'audio.sh', 'build.py', 'NOTICES.md'):
+            bundle.write(HERE / name, name)
 
 
 def needed(name):
@@ -104,7 +124,7 @@ def assemble():
     shutil.copytree(engine / 'licenses', notices / 'engine')
     shutil.copy(engine / 'BUILDINFO.txt', notices)
     shutil.copy(fetch('engine-recipe.tar.gz'), notices)
-    for name in ('inputs.json', 'audio.sh'):
+    for name in ('inputs.json', 'sources.json', 'audio.sh', 'NOTICES.md'):
         shutil.copy(HERE / name, notices)
     for name in ('LICENSE', 'LICENSE-STATUS.md'):
         shutil.copy(ROOT / name, notices)
@@ -114,7 +134,7 @@ def assemble():
             raise ValueError(name)
         shutil.copy(NATIVE / name, APP)
     shutil.copy(HERE / 'native.json', notices)
-    for name in ('COPYING.LGPLv2.1', 'LICENSE.md', 'LLVM.txt'):
+    for name in ('COPYING.LGPLv2.1', 'LICENSE.md', 'LLVM.txt', 'Qt-notices.zip'):
         shutil.copy(NATIVE / name, notices)
     for path in subprocess.check_output(['git', 'ls-files', '-z', 'yanjaro'], cwd=ROOT).decode().split('\0'):
         if path and path not in ('yanjaro/api.py', 'yanjaro/mpris.py', 'yanjaro/capture.py'):
@@ -127,4 +147,4 @@ def assemble():
 
 
 if __name__ == '__main__':
-    {'native': native, 'assemble': assemble}[sys.argv[1]]()
+    {'native': native, 'materials': materials, 'assemble': assemble}[sys.argv[1]]()

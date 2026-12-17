@@ -372,10 +372,16 @@ class Library(QObject):
             try:
                 if self.processing and self.personal:
                     if files:
-                        paths = list(dict.fromkeys(import_paths(files, self.stop)))
-                        write_json(self.pending,dict(consent=1,paths=paths))
+                        write_json(self.pending,dict(consent=1,selection=files))
                     job = read_json(self.pending)
-                    if job.get('consent')!=1 or not isinstance(job.get('paths'),list):
+                    if job.get('consent')!=1:
+                        raise ValueError('invalid pending job')
+                    if isinstance(job.get('selection'), list):
+                        paths = list(dict.fromkeys(import_paths(job['selection'], self.stop)))
+                        job = dict(consent=1, paths=paths)
+                        if not self.stop.is_set():
+                            write_json(self.pending, job)
+                    if not isinstance(job.get('paths'),list):
                         raise ValueError('invalid pending job')
                     with closing(database(self.root)) as db:
                         for i,name in enumerate(job['paths'],1):
@@ -391,7 +397,8 @@ class Library(QObject):
                             except (OSError,ValueError):
                                 failed+=1
                         else:
-                            self.pending.unlink(missing_ok=True)
+                            if not self.stop.is_set():
+                                self.pending.unlink(missing_ok=True)
                 result = snapshot(self.root,self.personal)
                 self._ready.emit((*result,failed,self.personal and self.pending.exists()))
             except Exception:

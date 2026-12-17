@@ -10,9 +10,12 @@ export SOURCE_DATE_EPOCH=1735689600
   --enable-demuxer=mp3,wav,flac,mov,aac,ogg,aiff \
   --enable-parser=aac,flac,mpegaudio,opus,vorbis,mjpeg,png \
   '--enable-decoder=mp3,mp3float,flac,pcm_*,adpcm_*,aac,alac,mp1,mp2,mp1float,mp2float,opus,vorbis,png,mjpeg' \
-  --enable-encoder=pcm_f32le --enable-muxer=f32le \
+  --enable-encoder=pcm_f32le --enable-muxer=pcm_f32le \
   --enable-filter=aresample,aformat,anull,abuffer,abuffersink,atrim,asetpts,pan \
   --extra-ldflags=-Wl,--no-insert-timestamp
 grep -Fq 'CONFIG_GPL 0' config.h
 grep -Fq 'CONFIG_NONFREE 0' config.h
+for feature in PCM_F32LE_MUXER PCM_F32LE_ENCODER ARESAMPLE_FILTER FD_PROTOCOL PIPE_PROTOCOL MP3_DEMUXER FLAC_DEMUXER WAV_DEMUXER; do
+  grep -Fxq "#define CONFIG_${feature} 1" config_components.h
+done
 make -j"${JOBS:-3}" ffmpeg.exe ffprobe.exe
