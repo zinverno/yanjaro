@@ -80,7 +80,8 @@ class Player(QObject):
                     self._event.emit('restart', (self._thread_entry, self.engine.time_pos))
             self.state['ready'] = True
         except (AttributeError, ImportError, OSError, RuntimeError, ValueError):
-            self.error = 'Не удалось загрузить libmpv. Проверьте системные библиотеки и запустите Sareo командой из инструкции по установке.'
+            self.error = ('Не удалось загрузить звуковой движок. Повторите установку Sareo.' if WINDOWS else
+                          'Не удалось загрузить libmpv. Проверьте системные библиотеки и запустите Sareo командой из инструкции по установке.')
 
     @Slot(str, object)
     def _receive(self, name, payload):
@@ -149,7 +150,8 @@ class Player(QObject):
                     if self._queued:
                         self.stop()
             else:
-                self._failure('Аудио не воспроизведено. Повторите запуск, чтобы получить новую ссылку.')
+                self._failure('Проверьте файл и устройство вывода звука, затем нажмите «Повторить».' if WINDOWS else
+                              'Аудио не воспроизведено. Повторите запуск, чтобы получить новую ссылку.')
         elif name == 'restart' and self._seeking and value is not None:
             self._seeking = False
             self.state['position'] = value

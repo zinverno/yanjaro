@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QObject, Property, Signal, Slot, QCoreApplication, QEvent
+from PySide6.QtCore import Qt, QObject, Property, Signal, Slot, QCoreApplication, QEvent, QEventLoop, QTimer
 from PySide6.QtQml import QQmlApplicationEngine
 
 from .controller import PlaybackController
@@ -27,9 +27,18 @@ class Session:
         self.window = self.engine.rootObjects()[0]
 
     def close(self):
+        if WINDOWS:
+            self.window.close()
         if self.library:
             self.library.close()
         self.controller.close()
+        if WINDOWS:
+            # Let Qt tear down its render and async image threads with the Python GIL released.
+            loop = QEventLoop()
+            self.engine.destroyed.connect(loop.quit)
+            QTimer.singleShot(0, self.engine.deleteLater)
+            loop.exec()
+            return
         self.engine.deleteLater()
         QCoreApplication.sendPostedEvents(self.engine,QEvent.Type.DeferredDelete)
 

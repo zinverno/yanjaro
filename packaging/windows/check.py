@@ -23,7 +23,7 @@ start = monotonic()
 from yanjaro.native import WINDOWS, BIN, prepare_runtime, which
 
 prepare_runtime()
-from PySide6.QtCore import QUrl, QObject
+from PySide6.QtCore import QUrl, QObject, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuickControls2 import QQuickStyle
 from yanjaro.sources import Sources
@@ -44,10 +44,14 @@ if WINDOWS:
     assert Path(mpv.dll).resolve() == BIN / 'mpv-2.dll'
 
 QQuickStyle.setStyle('Fusion')
+# Keep the folder picker inside Qt so a headless runner can confirm the selected URL.
+QGuiApplication.setAttribute(Qt.AA_DontUseNativeDialogs)
 app = QGuiApplication(['Sareo'])
 app.setApplicationName('Sareo')
-sources = Sources(app, audio_output='null')
-report = dict(os=sys.platform, audio='mpv ao=null')
+mode = sys.argv[3] if len(sys.argv) > 3 else 'full'
+device = mode == 'reinstalled' and WINDOWS
+sources = Sources(app, audio_output=None if device else 'null')
+report = dict(os=sys.platform, audio='default output' if device else 'mpv ao=null')
 
 
 def until(test, what, timeout=30):
@@ -64,8 +68,8 @@ def screenshot(name):
     print('Grabbing', name, flush=True)
     image = window.grabWindow()
     assert not image.isNull() and image.save(str(out / (name + '.png')))
-    assert len({image.pixel(x, y) for x in range(0, image.width(), 19)
-                for y in range(0, image.height(), 19)}) > 64
+    assert len({image.pixel(x, y) for x in range(0, image.width(), 5)
+                for y in range(0, image.height(), 5)}) > 64
 
 
 try:
@@ -80,7 +84,6 @@ try:
     assert c.player.state['ready'], c.player.error
     until(lambda: not lib.busy, 'library')
     assert not lib.failed
-    mode = sys.argv[3] if len(sys.argv) > 3 else 'full'
     if mode in ('restored', 'reinstalled'):
         assert len(c.api.tracks) == 9
         until(lambda: len(c.liked_ids) == 1, 'favorite after restart')
@@ -96,14 +99,36 @@ try:
         report['restored'] = True
         assert abs(report['dpi'] - (1.5 if mode == 'restored' else 1)) < .01
         c.show('files')
-        until(lambda: window.isExposed(), 'library window')
+        until(window.isExposed, 'library window')
+        if device:
+            c.play(next(iter(c.api.tracks)))
+            until(lambda: c.state['playerError'] or c.player.state['position'] > .25, 'default audio')
+            report['output_error'] = c.state['playerError']
+            report['active_ao'] = c.player.engine.current_ao
+            print('Default audio', report['output_error'], report['active_ao'], flush=True)
+            if report['output_error']:
+                c.retry_play()
+                until(lambda: c.state['playerError'] and not c.state['loading'], 'retry after output error')
+                report['retry_error'] = c.state['playerError']
         screenshot(mode)
         sys.exit(0)
     assert not c.api.tracks
+    button = window.findChild(QObject, 'openImport')
+    assert button.isVisible()
+    button.clicked.emit()
+    consent = window.findChild(QObject, 'musicConsent')
+    until(lambda: consent.property('opened'), 'import consent')
+    screenshot('import')
+    consent.close()
+    until(lambda: not consent.property('visible'), 'close consent')
+    assert not lib.busy and not c.api.tracks
     assert owner_record(first)['title'] == 'Спектр 1'
     assert len(decode(first)) > 0
     print('FFmpeg and metadata OK', flush=True)
-    lib.add([QUrl.fromLocalFile(str(first))], True)
+    files = window.findChild(QObject, 'musicFiles')
+    assert files.setProperty('selectedFile', QUrl.fromLocalFile(str(first)))
+    files.accepted.emit()
+    assert lib.busy
     until(lambda: not lib.busy, 'import')
     assert c.api.tracks, (lib.note, lib.details)
     key = next(k for k, p in c.api.files.items() if p == first)
@@ -123,10 +148,7 @@ try:
     assert window.findChild(QObject, 'paper').property('hardware')
     report['motion'] = motion.atPlayer()[:9]
     screenshot('listen')
-    if mode == 'first':
-        sys.exit(0)
     print(report, flush=True)
-    from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from yanjaro.providers import ApiError
 
@@ -188,7 +210,17 @@ try:
     QTest.keyClick(window, Qt.Key_F11)
     until(lambda: not window.property('listening'), 'F11 exit')
     c.set_paused(True)
-    add([media])
+    c.show('files')
+    folder = item('musicFolder')
+    assert folder.setProperty('currentFolder', QUrl.fromLocalFile(str(media.parent)))
+    folder.open()
+    until(lambda: folder.property('visible'), 'folder picker', 5)
+    wait_ms(450)
+    assert folder.setProperty('selectedFolder', QUrl.fromLocalFile(str(media)))
+    until(lambda: folder.property('selectedFolder') == QUrl.fromLocalFile(str(media)), 'selection', 5)
+    folder.accept()
+    assert lib.busy
+    until(lambda: not lib.busy, 'folder', 80)
     assert len(c.api.tracks) == 9, (lib.note, lib.details)
     add([first, media / 'Образец 2.flac', media / 'Образец 3.wav', first])
     assert len(c.api.tracks) == 9

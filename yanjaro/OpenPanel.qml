@@ -61,11 +61,13 @@ RowLayout {
     visible: false
     Files.FolderDialog {
         id: folder
+        objectName: "musicFolder"
         title: "Музыка для локального анализа, включая вложенные папки"
         onAccepted: panel.library.add([selectedFolder],true)
     }
     Files.FileDialog {
         id: files
+        objectName: "musicFiles"
         title: "Музыка для локального анализа"
         fileMode: Files.FileDialog.OpenFiles
         nameFilters: ["Аудио (*.mp3 *.wav *.flac *.ogg *.opus *.aac *.m4a *.aiff *.aif *.MP3 *.WAV *.FLAC)"]
@@ -73,6 +75,7 @@ RowLayout {
     }
     Dialog {
         id: consent
+        objectName: "musicConsent"
         parent: Overlay.overlay
         modal: true; anchors.centerIn: parent
         width: Math.min(540,parent.width-30)

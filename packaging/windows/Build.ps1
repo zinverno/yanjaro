@@ -5,6 +5,10 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Resolve-Path "$PSScriptRoot\..\..")
 $compiler = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $compiler)) { throw 'Install Inno Setup 6 with Russian messages' }
+$isccHash = (Get-FileHash $compiler).Hash
+if ($isccHash -ne 'EB6F4410C8DB367A5F74127E8025AD2CCACC0AFABBE783959D237DF3050F97FB') {
+    throw 'Unexpected ISCC binary. Check the Inno Setup 6.7.1 installation.'
+}
 if (Test-Path dist\app) { throw 'Move the previous dist\app before rebuilding' }
 if (!$UseNative) {
     # Build from a Linux filesystem to preserve executable bits and toolchain symlinks.
@@ -24,8 +28,8 @@ New-Item -ItemType Directory -Force dist\report | Out-Null
 [ordered]@{
     source = (git rev-parse HEAD)
     version = $version
-    compiler = (Get-Item "$([IO.Path]::GetDirectoryName($compiler))\Compil32.exe").VersionInfo.ProductVersion
-    compiler_sha256 = (Get-FileHash $compiler).Hash
+    compiler = 'Inno Setup 6.7.1'
+    compiler_sha256 = $isccHash
     bytes = $file.Length
     signature = (Get-AuthenticodeSignature $file).Status.ToString()
     sha256 = $sha

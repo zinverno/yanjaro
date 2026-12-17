@@ -97,8 +97,10 @@ def needed(name):
             return sub[:-4] in ('QtCore', 'QtGui', 'QtNetwork', 'QtQuick', 'QtQml', 'QtQuickControls2',
                                 'QtWidgets', 'QtOpenGL', 'QtTest', 'QtSvg')
         if sub.startswith('Qt6') and sub.endswith('.dll'):
-            return sub.startswith(('Qt6Qml', 'Qt6Quick', 'Qt6Labs')) or sub[3:-4] in (
-                'Core', 'Gui', 'Network', 'Svg', 'OpenGL', 'Widgets', 'Test', 'Sql', 'Xml', 'Concurrent')
+            return sub.startswith(('Qt6QuickControls2', 'Qt6QuickDialogs2', 'Qt6QuickShapes')) or sub[3:-4] in (
+                'Core', 'Gui', 'Network', 'Svg', 'OpenGL', 'Widgets', 'Test', 'LabsFolderListModel',
+                'Qml', 'QmlMeta', 'QmlModels', 'QmlWorkerScript', 'QmlXmlListModel', 'Quick', 'QuickEffects',
+                'QuickLayouts', 'QuickTemplates2')
         return '/' not in sub and sub.endswith(('.dll', '.py')) and sub != 'opengl32sw.dll'
     return not ('/tests/' in name or name.endswith(('.pyi', '.lib', '.exe')))
 
