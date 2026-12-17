@@ -1,0 +1,42 @@
+{
+  "python.zip": {
+    "url": "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
+    "sha256": "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
+  },
+  "libmpv.7z": {
+    "url": "https://github.com/Uyanide/mpv-winbuild-audio/releases/download/v0.42.0-1/libmpv-audio-x86_64-v0.42.0-1.7z",
+    "sha256": "1da3d28d5b4c68fdb9ad7ef5c70f151e1e78da07d3fdea50394d7cb38b30c475"
+  },
+  "engine-recipe.tar.gz": {
+    "url": "https://codeload.github.com/Uyanide/mpv-winbuild-audio/tar.gz/4360720395665820d5b5c53e228b77e48d2c0bfb",
+    "sha256": "ba6a75e7a5b0f0af662c3b9b4c5238aa16d14c75aa39cf6d189a96af8c4a8300"
+  },
+  "ffmpeg-8.0.4.tar.xz": {
+    "url": "https://ffmpeg.org/releases/ffmpeg-8.0.4.tar.xz",
+    "sha256": "4ac09a40b68b0d5328c195b264ed92021d821bfc26dfba80c3be25c47aec2e3a"
+  },
+  "llvm.tar.xz": {
+    "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz",
+    "sha256": "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be"
+  },
+  "python_mpv-1.0.8-py3-none-any.whl": {
+    "url": "https://files.pythonhosted.org/packages/22/f3/4c632eaacebfc62ab9414586137aecf6c0ea2a1e99708cf5a4c0dec13ae0/python_mpv-1.0.8-py3-none-any.whl",
+    "sha256": "b5296403e990fb7348df4ca2211937a030f524bf638657bda7e45a00bc2df0cd"
+  },
+  "shiboken6-6.11.2-cp310-abi3-win_amd64.whl": {
+    "url": "https://files.pythonhosted.org/packages/ce/6b/fee1b4814317e4664e318644c9c007676c65a71e5b2b9d3ac4121a94dc0a/shiboken6-6.11.2-cp310-abi3-win_amd64.whl",
+    "sha256": "6ab0eba1c904455df621f9a6df3ca2bb896bab8670572d2bc4e37804ae91f19a"
+  },
+  "numpy-2.2.6-cp313-cp313-win_amd64.whl": {
+    "url": "https://files.pythonhosted.org/packages/cb/3b/d58c12eafcb298d4e6d0d40216866ab15f59e55d148a5658bb3132311fcf/numpy-2.2.6-cp313-cp313-win_amd64.whl",
+    "sha256": "b0544343a702fa80c95ad5d3d608ea3599dd54d4632df855e4c8d24eb6ecfa1c"
+  },
+  "scipy-1.15.3-cp313-cp313-win_amd64.whl": {
+    "url": "https://files.pythonhosted.org/packages/87/2e/892ad2862ba54f084ffe8cc4a22667eaf9c2bcec6d2bff1d15713c6c0703/scipy-1.15.3-cp313-cp313-win_amd64.whl",
+    "sha256": "b90ab29d0c37ec9bf55424c064312930ca5f4bde15ee8619ee44e69319aab163"
+  },
+  "pyside6_essentials-6.11.2-cp310-abi3-win_amd64.whl": {
+    "url": "https://files.pythonhosted.org/packages/dc/09/d2662684aee4d3f027ff9b1e965f22301bc28ffc5b7f167658508e4475dc/pyside6_essentials-6.11.2-cp310-abi3-win_amd64.whl",
+    "sha256": "c8a29def77032773a30879f7f24415b5395ad08592d147c170824ef4c735dfc1"
+  }
+}

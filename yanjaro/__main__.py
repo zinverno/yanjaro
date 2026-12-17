@@ -3,6 +3,10 @@ import sys
 import argparse
 from pathlib import Path
 
+from .native import WINDOWS, prepare_runtime
+
+prepare_runtime()
+
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -26,10 +30,12 @@ def main():
     sys.excepthook = lambda *_: print("Внутренняя ошибка клиента; подробности скрыты для защиты данных.", file=sys.stderr)
     QQuickStyle.setStyle("Fusion")
     app = QGuiApplication(sys.argv)
-    app.setApplicationName("yanjaro")
+    app.setApplicationName("Sareo" if WINDOWS else "yanjaro")
     app.setApplicationDisplayName("Sareo")
     app.setDesktopFileName("yanjaro")
-    app.setWindowIcon(QIcon.fromTheme("audio-x-generic", QIcon(str(Path(__file__).with_name("icons") / "music.svg"))))
+    icon = Path(__file__).with_name("icons")
+    app.setWindowIcon(QIcon(str(icon / "mark.svg")) if WINDOWS else
+                      QIcon.fromTheme("audio-x-generic", QIcon(str(icon / "music.svg"))))
     instance = Instance()
     try:
         if not instance.acquire():

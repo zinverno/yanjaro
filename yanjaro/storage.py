@@ -7,12 +7,22 @@ import os
 from pathlib import Path
 import tempfile
 
-import secretstorage
-
+from .native import WINDOWS
 from .providers import ApiError
+
+if not WINDOWS:
+    import secretstorage
+
+if WINDOWS:
+    PROFILE = Path(os.environ['LOCALAPPDATA']) / 'Sareo'
+    MUSIC_ROOT = PROFILE / 'Library'
+else:
+    MUSIC_ROOT = Path.home() / '.local/share/yanjaro-open-music-v1'
 
 
 def data_path(kind, name):
+    if WINDOWS:
+        return PROFILE / kind / name
     defaults = {'config': '.config', 'state': '.local/state', 'cache': '.cache'}
     base = Path(os.environ.get(f'XDG_{kind.upper()}_HOME', str(Path.home() / defaults[kind])))
     return base / 'yanjaro' / name
@@ -20,7 +30,7 @@ def data_path(kind, name):
 
 def read_json(path):
     try:
-        value = json.loads(path.read_text())
+        value = json.loads(path.read_text(encoding='utf-8'))
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -30,7 +40,7 @@ def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, temporary = tempfile.mkstemp(dir=path.parent)
     try:
-        with os.fdopen(fd, 'w') as stream:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
             json.dump(value, stream, ensure_ascii=False)
         os.replace(temporary, path)
     finally:
@@ -54,6 +64,8 @@ class SecretStore:
             self.connection.close()
 
     def _operate(self, operation, secret=None, unlock=False):
+        if WINDOWS:
+            raise ApiError('В этой версии доступны только локальные файлы.')
         try:
             with closing(secretstorage.dbus_init()) as bus:
                 self.connection = bus

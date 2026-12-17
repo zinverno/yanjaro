@@ -3,7 +3,6 @@
 import math
 import os
 from concurrent.futures import ThreadPoolExecutor
-from select import select
 from subprocess import DEVNULL, PIPE, Popen
 from threading import Event
 from time import monotonic
@@ -11,6 +10,7 @@ from time import monotonic
 from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
 
 from .surface import Snapshot, Surface
+from .native import CHILD, WINDOWS, open_media, read_block, which
 
 VERSION = "phrasing-01"
 PAGE, PAD, RATE, HOP, WIN = 20, 5, 24000, 600, 2048
@@ -99,10 +99,13 @@ def decode(
     start = max(0, page * PAGE - PAD)
     length = (page + 1) * PAGE + PAD - start
     # Hold the same descriptor through verification and decode. No playlist demuxers.
-    with path.open("rb") as f:
+    with open_media(path) as f:
         info = os.fstat(f.fileno())
+        if (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns) != original:
+            raise InterruptedError
         identity = (original, info.st_ctime_ns, digest)
-        if verified is None or identity not in verified:
+        # Windows ctime can be creation time. Never reuse that as a change token.
+        if WINDOWS or verified is None or identity not in verified:
             h = sha256()
             for block in iter(lambda: f.read(256 * 1024), b""):
                 if cancel.is_set():
@@ -115,22 +118,27 @@ def decode(
                 del verified[:-3]
 
         def read(start, length, rate=RATE, channels=2):
-            f.seek(0)
+            os.lseek(f.fileno(), 0, os.SEEK_SET)
+            ffmpeg = which("ffmpeg")
+            if not ffmpeg:
+                raise OSError("Missing FFmpeg")
+            # fd: on Windows gets the same seekable file via inherited standard input.
+            handles = dict(stdin=f) if WINDOWS else dict(pass_fds=(f.fileno(),))
             cmd = [
-                "ffmpeg",
+                ffmpeg,
                 "-nostdin",
                 "-loglevel",
                 "error",
                 "-threads",
                 "1",
                 "-protocol_whitelist",
-                "file",
+                "fd" if WINDOWS else "file",
                 "-format_whitelist",
                 "mp3,wav,flac,ogg,mov,aac,matroska,aiff,asf,ape,wv",
                 "-ss",
                 str(start),
                 "-i",
-                f"/proc/self/fd/{f.fileno()}",
+                "fd:" if WINDOWS else f"/proc/self/fd/{f.fileno()}",
                 "-t",
                 str(length),
                 "-vn",
@@ -145,15 +153,15 @@ def decode(
                 "pipe:1",
             ]
             pcm = bytearray()
-            with Popen(cmd, pass_fds=(f.fileno(),), stdout=PIPE, stderr=DEVNULL) as proc:
+            with Popen(cmd, **handles, **CHILD, stdout=PIPE, stderr=DEVNULL) as proc:
                 try:
                     deadline = monotonic() + 30
                     while True:
                         if cancel.is_set() or monotonic() > deadline:
                             raise InterruptedError
-                        if not select([proc.stdout], [], [], 0.1)[0]:
+                        block = read_block(proc.stdout, cancel)
+                        if block is None:
                             continue
-                        block = os.read(proc.stdout.fileno(), 65536)
                         if not block:
                             break
                         if len(pcm) + len(block) > (length + 1) * rate * channels * 4:

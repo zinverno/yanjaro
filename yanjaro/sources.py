@@ -2,18 +2,16 @@
 from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
-from shutil import which
 
 from PySide6.QtCore import Qt, QObject, Property, Signal, Slot, QCoreApplication, QEvent
 from PySide6.QtQml import QQmlApplicationEngine
 
 from .controller import PlaybackController
 from .desktop import ArtworkNetwork
-from .mpris import Mpris
+from .native import WINDOWS, which
 from .player import Player
-from .storage import SecretStore, data_path, read_json, write_json
+from .storage import MUSIC_ROOT as OPEN, SecretStore, data_path, read_json, write_json
 
-OPEN = Path.home()/'.local/share/yanjaro-open-music-v1'
 ROOTS = {'listening': OPEN.with_name('sareo-listening-v1'), 'personal': OPEN/'personal', 'open': OPEN}
 TITLES = {'listening':'Listening Collection', 'personal':'Мои файлы', 'open':'Открытая музыка', 'account':'Яндекс Музыка'}
 
@@ -67,6 +65,8 @@ class Sources(QObject):
         local = all(find_spec(k) for k in ('numpy','scipy'))
         items = []
         for key,title in TITLES.items():
+            if WINDOWS and key != 'personal':
+                continue
             disabled = ''
             if key=='account':
                 note = 'Вход в аккаунт · без анализа потока'
@@ -100,6 +100,8 @@ class Sources(QObject):
         return Session(engine,c)
 
     def start(self, key=None):
+        if WINDOWS:
+            key = 'personal'
         if not key:
             saved = read_json(self.config).get('source')
             key = next((o['key'] for o in self.options if o['key']==saved and o['available']),'account')
@@ -107,7 +109,9 @@ class Sources(QObject):
         self.current = key
         self.changed.emit()
         self.active.window.show()
-        self.bus = Mpris(self.active.controller,self.activate,self.app.quit)
+        if not WINDOWS:
+            from .mpris import Mpris
+            self.bus = Mpris(self.active.controller,self.activate,self.app.quit)
 
     def activate(self):
         w = self.active.window
@@ -141,7 +145,8 @@ class Sources(QObject):
         previous.controller.suspend()
         dest.controller.suspended = False
         self.current = key
-        self.bus.switch(dest.controller)
+        if self.bus:
+            self.bus.switch(dest.controller)
         self.changed.emit()
         window = dest.window
         window.setGeometry(previous.window.geometry())

@@ -4,6 +4,7 @@ import subprocess
 
 import numpy as np
 from scipy.fft import dct, rfft
+from ..native import CHILD, which
 
 RATE = 16000
 FORMATS = {'.mp3':'mp3','.flac':'flac','.wav':'wav','.ogg':'ogg','.opus':'ogg',
@@ -22,10 +23,14 @@ def decode(path):
     if not fmt or path.is_symlink() or not path.is_file() or path.stat().st_size>384*1024**2:
         raise Rejected('file')
     # Explicit demuxer and a local-only protocol list exclude playlists and streams.
-    cmd = ['ffmpeg','-nostdin','-v','error','-xerror','-threads','1','-protocol_whitelist','file',
+    ffmpeg = which('ffmpeg')
+    if not ffmpeg:
+        raise Rejected('decode')
+    cmd = [ffmpeg,'-nostdin','-v','error','-xerror','-threads','1','-protocol_whitelist','file',
            '-f',fmt,'-i',str(path.absolute()),'-map','0:a:0','-vn','-t','601','-ac','1',
            '-ar',str(RATE),'-threads','1','-f','f32le','pipe:1']
-    p = subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+    p = subprocess.run(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL,timeout=60,**CHILD)
     if p.returncode:
         raise Rejected('decode')
     y = np.frombuffer(p.stdout,dtype='<f4')

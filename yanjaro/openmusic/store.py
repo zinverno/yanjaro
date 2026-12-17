@@ -11,10 +11,12 @@ import zlib
 
 import numpy as np
 from . import dsp
+from ..native import open_media
+from ..storage import MUSIC_ROOT
 
 SCHEMA = 1
 SHAPES = dict(timbre=36,rhythm=21,energy=3,harmony=8,structure=14)
-DIRECTORY = Path.home()/'.local/share/yanjaro-open-music-v1'
+DIRECTORY = MUSIC_ROOT
 DB = 'observations.sqlite'
 COLUMNS = 'id,sha,metadata,quality,features,model,embedding'
 VERSION = dsp.EXTRACTOR+'/'+dsp.NORMALIZATION
@@ -115,7 +117,7 @@ def sections(db,key):
 
 
 def file_hash(path):
-    with path.open('rb') as f:
+    with open_media(path) as f:
         return hashlib.file_digest(f,'sha256').hexdigest()
 
 

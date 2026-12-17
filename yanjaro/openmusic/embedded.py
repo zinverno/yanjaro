@@ -5,6 +5,8 @@ import os
 from PySide6.QtCore import QBuffer, QIODevice, QSize, Qt
 from PySide6.QtGui import QImageReader
 
+from ..native import open_media
+
 LIMIT = 4 * 1024**2
 
 
@@ -79,7 +81,7 @@ def picture(f):
 def cover(path, stamp, side):
     try:
         # Files must still correspond to the catalogue entry, including after a rescan.
-        with open(path, "rb", opener=lambda p, flags: os.open(p, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as f:
+        with open_media(path) as f:
             s = os.fstat(f.fileno())
             if (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns) != stamp:
                 return

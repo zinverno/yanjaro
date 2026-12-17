@@ -1,0 +1,63 @@
+name: Sareo Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/sareo-windows]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[windows]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python3 packaging/windows/fixtures.py dist/fixtures
+          python3 packaging/windows/build.py native dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native
+          path: |
+            dist/native
+            dist/fixtures
+          retention-days: 1
+  windows:
+    needs: native
+    runs-on: windows-2025
+    timeout-minutes: 18
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      QSG_RHI_PREFER_SOFTWARE_RENDERER: "1"
+      QSG_INFO: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native
+          path: dist
+      - name: First local recording in Qt Quick
+        run: |
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+          Get-CimInstance Win32_VideoController | Select-Object Name
+          Get-CimInstance Win32_SoundDevice | Select-Object Name
+          python packaging/windows/build.py assemble dist
+          if ($LASTEXITCODE) { throw 'Assembly failed' }
+          $root = $PWD.Path
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\Локальный профиль"
+          $env:PATH = "$env:SystemRoot\System32"
+          Set-Location $env:RUNNER_TEMP
+          & "$root\dist\app\python.exe" -I -B -X utf8 -u "$root\packaging\windows\check.py" "$root\dist\fixtures" "$root\dist\report"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Windows-report
+          path: dist/report
+          retention-days: 3

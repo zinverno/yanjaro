@@ -23,7 +23,7 @@ RowLayout {
     ActionButton {
         objectName: "openImport"
         visible: !!panel.job.personal && !panel.job.busy && !panel.job.resume
-        text: "Добавить файлы"; primary: panel.noTracks; symbol: "library"
+        text: "Добавить музыку"; primary: panel.noTracks; symbol: "library"
         onClicked: consent.open()
     }
     Item { Layout.fillWidth: true; visible: panel.noTracks }
@@ -59,6 +59,11 @@ RowLayout {
     }
     Item {
     visible: false
+    Files.FolderDialog {
+        id: folder
+        title: "Музыка для локального анализа, включая вложенные папки"
+        onAccepted: panel.library.add([selectedFolder],true)
+    }
     Files.FileDialog {
         id: files
         title: "Музыка для локального анализа"
@@ -76,11 +81,12 @@ RowLayout {
             width: parent.width
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap
-                text: "Подтвердите право на локальный анализ выбранных файлов. Пути и признаки сохранятся на устройстве. Оригиналы останутся на месте. Подходят записи от 12 секунд до 10 минут."
+                text: "Выбирая файлы или папку, вы подтверждаете право на локальный анализ музыки, включая вложенные папки. Пути и признаки сохранятся на устройстве. Оригиналы останутся на месте. Подходят записи от 12 секунд до 10 минут."
             }
             RowLayout {
                 ActionButton { text: "Отмена"; onClicked: consent.close() }
-                ActionButton { text: "Подтверждаю и выбираю"; primary: true; onClicked: { consent.close(); files.open() } }
+                ActionButton { text: "Выбрать файлы"; onClicked: { consent.close(); files.open() } }
+                ActionButton { text: "Выбрать папку"; primary: true; onClicked: { consent.close(); folder.open() } }
             }
         }
     }

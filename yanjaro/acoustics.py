@@ -100,6 +100,8 @@ def _stream(key, record):
 
 @contextmanager
 def _database(filename, cancel):
+    if os.name == 'nt':
+        raise ValueError('POSIX private index required')
     path = Path(filename).absolute()
     for item, mode in ((path.parent, stat.S_IFDIR | 0o700), (path, stat.S_IFREG | 0o600)):
         info = item.lstat()
@@ -122,6 +124,8 @@ def _database(filename, cancel):
 
 def discover(cancel):
     """Only inspect the PI application's own directory. Do not materialize songs before consent."""
+    if os.name == 'nt':
+        return []
     roots = {Path.home()/'.local/share', Path(os.environ.get('XDG_DATA_HOME') or Path.home()/'.local/share')}
     found = []
     for base in sorted(roots):

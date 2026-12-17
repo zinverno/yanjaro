@@ -4,9 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from hashlib import sha256
 import json
+import os
 import subprocess
 from pathlib import Path
-from shutil import which
+from ..native import CHILD, which
 from threading import Event, Lock
 
 from PySide6.QtCore import QObject, Property, Qt, QUrl, Signal, Slot
@@ -72,7 +73,7 @@ def _local_tags(path, digest, db):
                  f"stream_tags={fields}:format_tags={fields}", "-of", "json", "-i", str(path.absolute())]
     try:
         raw = subprocess.run(arguments, check=True, timeout=4, stdin=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout
+                             stderr=subprocess.DEVNULL, stdout=subprocess.PIPE, **CHILD).stdout
         if len(raw) > 64 * 1024:
             return None
         metadata = json.loads(raw)
@@ -85,6 +86,31 @@ def _local_tags(path, digest, db):
     if isinstance(audio, list):
         blocks.extend(audio[:1])
     return _labels(*(part.get("tags") for part in blocks if isinstance(part, dict)))
+
+
+def import_paths(files, stop):
+    """Freeze the consented selection before indexing, including on resume."""
+    def linked(path):
+        return path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction())
+
+    for name in files:
+        path = Path(name)
+        if not path.is_absolute() or path.drive.startswith('\\\\') or linked(path):
+            continue
+        if not path.is_dir():
+            yield name
+            continue
+        for root, dirs, names in os.walk(path):
+            if stop.is_set():
+                return
+            base = Path(root)
+            dirs[:] = sorted(d for d in dirs if not linked(base / d))
+            for item in sorted(names):
+                if stop.is_set():
+                    return
+                child = base / item
+                if child.suffix.lower() in FORMATS and not linked(child):
+                    yield str(child)
 
 
 def owner_record(path, db=None):
@@ -207,7 +233,7 @@ def snapshot(root,personal):
         whitelist = None
     else:
         source = root/'fma_full.json'
-        whitelist = {r['id']:r for r in json.loads(source.read_text()) if permitted(r)} if source.exists() else {}
+        whitelist = {r['id']:r for r in json.loads(source.read_text(encoding='utf-8')) if permitted(r)} if source.exists() else {}
     manifest = read_json(root/'manifest-open-1.json').get('tracks',{}) if not personal else {}
     selection = read_json(root/'selection.json')
     neural = not personal and selection.get('selected')=='B4' and selection.get('extractor')==VERSION
@@ -346,7 +372,8 @@ class Library(QObject):
             try:
                 if self.processing and self.personal:
                     if files:
-                        write_json(self.pending,dict(consent=1,paths=files))
+                        paths = list(dict.fromkeys(import_paths(files, self.stop)))
+                        write_json(self.pending,dict(consent=1,paths=paths))
                     job = read_json(self.pending)
                     if job.get('consent')!=1 or not isinstance(job.get('paths'),list):
                         raise ValueError('invalid pending job')

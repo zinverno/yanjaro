@@ -6,6 +6,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkDiskCache
 from PySide6.QtQml import QQmlNetworkAccessManagerFactory
 from .storage import data_path
+from .native import WINDOWS
 
 
 class ArtworkNetwork(QQmlNetworkAccessManagerFactory):
@@ -23,8 +24,14 @@ class Instance(QObject):
 
     def __init__(self, directory=None):
         super().__init__()
-        runtime = directory or QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
-        self.path = str(Path(runtime) / 'yanjaro.socket')
+        if WINDOWS:
+            from hashlib import sha256
+            runtime = Path(directory or data_path('state', 'runtime'))
+            runtime.mkdir(parents=True, exist_ok=True)
+            self.path = 'sareo-' + sha256(str(runtime).casefold().encode()).hexdigest()[:32]
+        else:
+            runtime = directory or QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
+            self.path = str(Path(runtime) / 'yanjaro.socket')
         self.lock = QLockFile(str(Path(runtime) / 'yanjaro.lock'))
         self.server = QLocalServer(self)
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
