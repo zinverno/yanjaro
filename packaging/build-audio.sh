@@ -41,6 +41,8 @@ for pc in "$build"/stage/usr/lib/pkgconfig/*.pc; do
     sed "s|^prefix=/usr$|prefix=$build/stage/usr|;s|^libdir=/usr/lib$|libdir=$build/stage/usr/lib|;s|^includedir=/usr/include$|includedir=$build/stage/usr/include|" "$pc" > "$build/pkgconfig/$(basename "$pc")"
 done
 export PKG_CONFIG_PATH="$build/pkgconfig"
+# The linker hashes the temporary staging RPATH before patchelf replaces it.
+export LDFLAGS="-Wl,--build-id=none"
 meson setup build --prefix=/usr --libdir=lib --buildtype=release --wrap-mode=nofallback \
     -Dauto_features=disabled -Dgl=disabled -Dlua=luajit -Dgpl=false -Dcplayer=false -Dlibmpv=true -Dpipewire=enabled -Dpulse=enabled
 meson compile -C build -j"${JOBS:-4}"
