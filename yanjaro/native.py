@@ -17,6 +17,8 @@ def prepare_runtime():
         # Keep ctypes.util.find_library (python-mpv) and Qt out of the launch directory.
         # The GUI launcher excludes PATH for LoadLibrary. QML plugins need Qt's private DLLs.
         _qt_directory = os.add_dll_directory(BIN / 'PySide6')
+        # Keep D3D11 and the Python-backed Quick scene on one thread, including on WARP.
+        os.environ['QSG_RENDER_LOOP'] = 'basic'
         os.environ['PATH'] = str(BIN)
         os.environ.pop('SAREO_VOLUME_PROFILES', None)
         for key in ('QML2_IMPORT_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QT_QUICK_BACKEND',

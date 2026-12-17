@@ -340,6 +340,9 @@ finally:
     print('Closing all sessions', flush=True)
     if WINDOWS:
         faulthandler.dump_traceback_later(35, exit=True)
+        if sources.sessions:
+            sources.active.window.destroyed.connect(lambda: print('Window destroyed', flush=True))
+            sources.active.engine.destroyed.connect(lambda: print('Engine destroyed', flush=True))
     sources.close()
     assert not errors, errors
     print('Sessions closed', flush=True)

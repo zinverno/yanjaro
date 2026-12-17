@@ -27,16 +27,19 @@ class Session:
         self.window = self.engine.rootObjects()[0]
 
     def close(self):
-        if WINDOWS and self.window.isVisible():
-            self.window.close()
+        if WINDOWS:
+            if self.window.isVisible():
+                self.window.close()
+            self.window.releaseResources()
         if self.library:
             self.library.close()
         self.controller.close()
         if WINDOWS:
-            # Let Qt tear down its render and async image threads with the Python GIL released.
+            # Retire the scene and its image requests before deleting the engine.
             loop = QEventLoop()
+            self.window.destroyed.connect(self.engine.deleteLater, Qt.QueuedConnection)
             self.engine.destroyed.connect(loop.quit)
-            QTimer.singleShot(0, self.engine.deleteLater)
+            QTimer.singleShot(0, self.window.deleteLater)
             loop.exec()
             return
         self.engine.deleteLater()
