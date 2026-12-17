@@ -52,10 +52,14 @@ def native():
                     '-Wl,--no-insert-timestamp', HERE / 'launcher.c', OUT / 'icon.o',
                     '-o', NATIVE / 'Sareo.exe'], check=True)
     hashes = {p.name: digest(p) for p in NATIVE.iterdir() if p.suffix == '.exe'}
-    (NATIVE / 'native.json').write_text(json.dumps(hashes, indent=2), encoding='utf-8')
+    if hashes != json.loads((HERE / 'native.json').read_text(encoding='utf-8')):
+        raise ValueError(f'Native build changed: {hashes}')
 
 
 def needed(name):
+    # numpy.testing is imported by SciPy even in a production session.
+    if name in ('numpy/_core/tests/__init__.py', 'numpy/_core/tests/_natype.py'):
+        return True
     if name.startswith('PySide6/'):
         sub = name.removeprefix('PySide6/')
         if sub.startswith('qml/'):
@@ -104,12 +108,13 @@ def assemble():
         shutil.copy(HERE / name, notices)
     for name in ('LICENSE', 'LICENSE-STATUS.md'):
         shutil.copy(ROOT / name, notices)
-    hashes = json.loads((NATIVE / 'native.json').read_text(encoding='utf-8'))
+    hashes = json.loads((HERE / 'native.json').read_text(encoding='utf-8'))
     for name in ('ffmpeg.exe', 'ffprobe.exe', 'Sareo.exe'):
         if digest(NATIVE / name) != hashes[name]:
             raise ValueError(name)
         shutil.copy(NATIVE / name, APP)
-    for name in ('native.json', 'COPYING.LGPLv2.1', 'LICENSE.md', 'LLVM.txt'):
+    shutil.copy(HERE / 'native.json', notices)
+    for name in ('COPYING.LGPLv2.1', 'LICENSE.md', 'LLVM.txt'):
         shutil.copy(NATIVE / name, notices)
     for path in subprocess.check_output(['git', 'ls-files', '-z', 'yanjaro'], cwd=ROOT).decode().split('\0'):
         if path and path not in ('yanjaro/api.py', 'yanjaro/mpris.py', 'yanjaro/capture.py'):

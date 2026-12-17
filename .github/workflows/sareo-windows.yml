@@ -14,12 +14,20 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - run: |
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        id: cache
+        with:
+          path: |
+            dist/native
+            dist/fixtures
+          key: x64-${{ hashFiles('packaging/windows/native.json', 'packaging/windows/fixtures.py', 'packaging/windows/inputs.json', 'packaging/windows/audio.sh', 'packaging/windows/launcher.c', 'packaging/windows/Sareo.*') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg
           python3 packaging/windows/fixtures.py dist/fixtures
           python3 packaging/windows/build.py native dist
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: native
           path: |
@@ -39,15 +47,16 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: native
           path: dist
       - name: First local recording in Qt Quick
         run: |
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
-          Get-CimInstance Win32_VideoController | Select-Object Name
-          Get-CimInstance Win32_SoundDevice | Select-Object Name
+          Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion
+          @(Get-CimInstance Win32_SoundDevice) | Format-List Name,Status
+          Write-Host "Sound devices: $(@(Get-CimInstance Win32_SoundDevice).Count)"
           python packaging/windows/build.py assemble dist
           if ($LASTEXITCODE) { throw 'Assembly failed' }
           $root = $PWD.Path
@@ -55,7 +64,7 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32"
           Set-Location $env:RUNNER_TEMP
           & "$root\dist\app\python.exe" -I -B -X utf8 -u "$root\packaging\windows\check.py" "$root\dist\fixtures" "$root\dist\report"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
           name: Windows-report
