@@ -27,7 +27,7 @@ class Session:
         self.window = self.engine.rootObjects()[0]
 
     def close(self):
-        if WINDOWS:
+        if WINDOWS and self.window.isVisible():
             self.window.close()
         if self.library:
             self.library.close()

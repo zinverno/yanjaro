@@ -48,6 +48,15 @@ QQuickStyle.setStyle('Fusion')
 QGuiApplication.setAttribute(Qt.AA_DontUseNativeDialogs)
 app = QGuiApplication(['Sareo'])
 app.setApplicationName('Sareo')
+errors = []
+
+
+def unhandled(kind, value, tb):
+    errors.append(kind.__name__)
+    sys.__excepthook__(kind, value, tb)
+
+
+sys.excepthook = unhandled
 mode = sys.argv[3] if len(sys.argv) > 3 else 'full'
 device = mode == 'reinstalled' and WINDOWS
 sources = Sources(app, audio_output=None if device else 'null')
@@ -332,4 +341,5 @@ finally:
     if WINDOWS:
         faulthandler.dump_traceback_later(35, exit=True)
     sources.close()
+    assert not errors, errors
     print('Sessions closed', flush=True)

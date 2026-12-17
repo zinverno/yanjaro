@@ -29,7 +29,7 @@ class StubPlayer(QObject):
     def play(self, stream, paused=False):
         self.played.append(stream.track.id)
         self.state.update(loaded=True, paused=paused)
-        QTimer.singleShot(0, self.started.emit)
+        QTimer.singleShot(0, self, self.started.emit)
 
     def set_pause(self, paused):
         self.state["paused"] = paused

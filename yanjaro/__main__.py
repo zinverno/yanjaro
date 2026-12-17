@@ -53,6 +53,16 @@ def main():
             print("Проверьте установку модуля локальной музыки.", file=sys.stderr)
             return 1
         instance.activated.connect(sources.activate)
+        if WINDOWS:
+            # Finish the local session while Qt can still service the scene graph.
+            from PySide6.QtCore import Qt
+            app.setQuitOnLastWindowClosed(False)
+
+            def finish():
+                sources.close()
+                app.quit()
+
+            app.lastWindowClosed.connect(finish, Qt.QueuedConnection)
         if options.capture_ui:
             from .capture import Capture
             capture = Capture(sources.active.controller,sources.active.window,options.capture_ui)

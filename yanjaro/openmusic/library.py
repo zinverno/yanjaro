@@ -10,7 +10,7 @@ from pathlib import Path
 from ..native import CHILD, which
 from threading import Event, Lock
 
-from PySide6.QtCore import QObject, Property, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Property, Qt, QUrl, Signal, Slot
 
 from ..providers import Track, ApiError, Capabilities
 from ..local import LocalCollection, session, stamp
@@ -545,6 +545,8 @@ class Library(QObject):
         self.stop.set()
         self.run.set()
         self.pool.shutdown(wait=True,cancel_futures=True)
+        # A final snapshot queued by the worker must not restart jobs on a closed controller.
+        QCoreApplication.removePostedEvents(self, QEvent.Type.MetaCall)
 
 
 def create(personal=False,audio_output=None,root=None,sources=None):

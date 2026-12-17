@@ -86,17 +86,16 @@ try {
         }
     }
     $evidence.installedFiles = @(Get-ChildItem "$dist\app" -File -Recurse).Count
-    try { Test-Shortcut } catch { $shortcutFailure = $_; Write-Warning $_ }
+    Test-Shortcut
     Test-Session 'full' '1'
-    if ($shortcutFailure) { throw $shortcutFailure }
     Invoke-Setup $installer
     Test-Session 'restored' '1.5'
     Invoke-Setup "$appDir\unins000.exe"
     if ((Test-Path "$appDir\Sareo.exe") -or (Test-Path $shortcut) -or (Test-Path $reg) -or
         !(Test-Path $data) -or (Get-FixtureHashes) -ne $hashes) { throw 'Uninstall changed data or left app registered' }
     Invoke-Setup $installer
-    Test-Shortcut
     Test-Session 'reinstalled' '1'
+    Test-Shortcut
     if ((Get-FixtureHashes) -ne $hashes) { throw 'Changed source media' }
     $evidence.result = 'ok'
 } finally {
