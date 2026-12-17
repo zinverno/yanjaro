@@ -1,25 +1,39 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools==84.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "yanjaro-music"
-version = "0.2.0rc4"
-description = "Minimal Yandex Music desktop client for Manjaro"
-license = "GPL-3.0-or-later"
+version = "0.2.0rc8+sareo.beta1.3"
+description = "Sareo — Music is a place · Zinverno Labs"
+license = "PolyForm-Noncommercial-1.0.0"
 license-files = ["LICENSE", "LICENSE-STATUS.md"]
 requires-python = ">=3.11,<3.15"
-dependencies = ["PySide6-Essentials>=6.8,<7", "python-mpv==1.0.8", "yandex-music==3.2.0", "SecretStorage>=3.5,<4", "jeepney>=0.9,<1"]
+dependencies = [
+    "PySide6-Essentials>=6.8,<7", "python-mpv==1.0.8", "yandex-music==3.2.0",
+    "SecretStorage>=3.5,<4", "jeepney>=0.9,<1", "numpy>=1.26,<3", "scipy>=1.12,<2"
+]
+
+[project.optional-dependencies]
+local = ["numpy>=1.26,<3", "scipy>=1.12,<2"]
 
 [project.urls]
 Repository = "https://github.com/zinverno/yanjaro"
 
 [project.scripts]
+sareo = "yanjaro.__main__:main"
 yanjaro = "yanjaro.__main__:main"
 yanjaro-music = "yanjaro.__main__:main"
 
 [tool.setuptools.package-data]
-yanjaro = ["*.qml", "qmldir", "icons/*"]
+yanjaro = ["*.qml", "qmldir", "icons/*", "fonts/*", "veil.frag", "veil.frag.qsb", "matter.frag", "matter.frag.qsb", "Flight.js", "Stream.js"]
+
+[tool.setuptools.exclude-package-data]
+yanjaro = ["icons/cosmos.webp", "icons/horizon.webp", "icons/land.webp"]
+
+[tool.setuptools.data-files]
+"share/applications" = ["packaging/yanjaro.desktop"]
+
 
 [tool.setuptools.packages.find]
 include = ["yanjaro*"]

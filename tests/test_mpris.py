@@ -34,6 +34,53 @@ class MprisTests(unittest.TestCase):
         self.service.handle(wire(msg))
         return self.sent[-1]
 
+    def test_slow_session_bus_keeps_message_order_and_snapshots(self):
+        from queue import Queue
+        from threading import Event, Thread
+        from yanjaro.mpris import _write
+        service=self.service
+        blocked,release=Event(),Event()
+        def delayed(message):
+            blocked.set()
+            if release.wait(3):
+                self.sent.append(wire(message))
+        self.bus.send.side_effect=delayed
+        service.outgoing=Queue(maxsize=128)
+        writer=Thread(target=_write,args=(self.bus,service.outgoing,service._lost),daemon=True)
+        service.writer=writer
+        writer.start()
+        try:
+            self.c._state.update(currentId='1',current='first')
+            self.c.changed.emit()
+            self.assertTrue(blocked.wait(1))
+            self.c.player.seeked.emit(1.25)
+            self.c._state.update(currentId='2',current='second')
+            self.c.changed.emit()
+            self.assertFalse(self.sent)
+        finally:
+            release.set()
+        until(lambda:len(self.sent)==3)
+        titles=[self.sent[i].body[1]['Metadata'][1]['xesam:title'][1] for i in (0,2)]
+        self.assertEqual(titles,['first','second'])
+        self.assertEqual(self.sent[1].body,(1250000,))
+        service.close()
+        self.assertFalse(writer.is_alive())
+
+    def test_writer_failure_is_reported_on_gui_thread(self):
+        from queue import Queue
+        from threading import Thread
+        from yanjaro.mpris import _write
+        self.bus.send.side_effect=OSError('disconnected')
+        service=self.service
+        service.outgoing=Queue(maxsize=128)
+        writer=Thread(target=_write,args=(self.bus,service.outgoing,service._lost),daemon=True)
+        service.writer=writer
+        writer.start()
+        self.c.player.seeked.emit(1.25)
+        until(lambda:service.bus is None)
+        self.assertIn('прервано',self.c._state['mprisStatus'])
+        self.bus.close.assert_called_once()
+
     def test_introspection_types_metadata_and_position_not_broadcast(self):
         xml=self.call('org.freedesktop.DBus.Introspectable','Introspect').body[0]
         root=ET.fromstring(xml)

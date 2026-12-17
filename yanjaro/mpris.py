@@ -5,7 +5,10 @@ D-Bus signatures instead. Jeepney is already required by SecretStorage. No secon
 GUI/event loop and no external player process.
 """
 import hashlib
-from PySide6.QtCore import QObject, QSocketNotifier
+from queue import Full, Queue
+from threading import Thread
+
+from PySide6.QtCore import QObject, QSocketNotifier, Signal, Qt
 from jeepney import DBusAddress, HeaderFields, MessageType, new_method_return, new_error, new_signal
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection, Proxy
@@ -27,12 +30,26 @@ def track_path(id):
     return PATH + '/track_' + hashlib.sha256(id.encode()).hexdigest() if id else '/org/mpris/MediaPlayer2/TrackList/NoTrack'
 
 
+def _write(bus, messages, failed):
+    # One writer owns the serial numbers. It only receives complete message
+    # snapshots, never a controller, player, Qt notifier or pending queue item.
+    try:
+        while (build := messages.get()) is not None:
+            bus.send(build())
+    except Exception:
+        failed.emit()
+
+
 class Mpris(QObject):
+    _lost = Signal()
+
     def __init__(self, controller, raise_window, quit_app, connection=None):
         super().__init__()
         self.c, self.raise_window, self.quit_app = controller, raise_window, quit_app
         self.bus = connection
         self.notifier = None
+        self.writer = None
+        self._lost.connect(self._disconnect, Qt.ConnectionType.QueuedConnection)
         self.last = self.properties()[PLAYER]
         self.last.pop('Position')
         try:
@@ -43,12 +60,32 @@ class Mpris(QObject):
                     raise RuntimeError('name owned')
                 self.notifier = QSocketNotifier(self.bus.sock.fileno(), QSocketNotifier.Type.Read, self)
                 self.notifier.activated.connect(self.receive)
+                # Reading stays on the Qt thread. Keep replies and signals in
+                # wire order without waiting for the session socket at EOF.
+                self.outgoing = Queue(maxsize=128)
+                writer = Thread(target=_write, args=(self.bus, self.outgoing, self._lost),
+                                daemon=True, name='mpris-send')
+                writer.start()
+                self.writer = writer
             controller._state['mprisStatus'] = 'MPRIS подключён к системному сеансу.'
             controller.changed.connect(self.update)
             controller.player.seeked.connect(self.seeked)
         except Exception:
             self.close()
             controller._state['mprisStatus'] = 'Сеансовая D-Bus недоступна. Оконное управление работает; MPRIS нужно проверить в пользовательском сеансе.'
+        controller.changed.emit()
+
+    def switch(self, controller):
+        if self.c is controller:
+            return
+        if self.bus:
+            self.c.changed.disconnect(self.update)
+            self.c.player.seeked.disconnect(self.seeked)
+            controller.changed.connect(self.update)
+            controller.player.seeked.connect(self.seeked)
+        controller._state['mprisStatus'] = self.c._state['mprisStatus']
+        self.c = controller
+        self.update()
         controller.changed.emit()
 
     def properties(self):
@@ -63,14 +100,14 @@ class Mpris(QObject):
                 metadata['xesam:album'] = ('s', s['currentRow']['albumTitle'])
             if s['duration']:
                 metadata['mpris:length'] = ('x', int(s['duration'] * 1_000_000))
-            if s['cover']:
+            if s['cover'] and not s['cover'].startswith('image://'):
                 metadata['mpris:artUrl'] = ('s', s['cover'])
         status = {'playing': 'Playing', 'buffering': 'Playing', 'paused': 'Paused'}.get(s['playbackStatus'], 'Stopped')
         if s['loading'] and s['desiredPaused']:
             status = 'Paused'
         return {
             ROOT: {'CanQuit': ('b', True), 'CanRaise': ('b', True), 'HasTrackList': ('b', False),
-                   'Identity': ('s', 'Yanjaro Music'), 'DesktopEntry': ('s', 'yanjaro'),
+                   'Identity': ('s', 'Sareo'), 'DesktopEntry': ('s', 'yanjaro'),
                    'SupportedUriSchemes': ('as', []), 'SupportedMimeTypes': ('as', [])},
             PLAYER: {'PlaybackStatus': ('s', status), 'LoopStatus': ('s', s['repeatMode']),
                      'Rate': ('d', 1.0), 'Shuffle': ('b', s['shuffle']), 'Metadata': ('a{sv}', metadata),
@@ -118,9 +155,24 @@ class Mpris(QObject):
         except TimeoutError:
             pass
         except Exception:
-            self.close()
+            self._disconnect()
+
+    def _disconnect(self):
+        if self.bus:
+            self.close(flush=False)
             self.c._state['mprisStatus'] = 'Соединение MPRIS с D-Bus прервано. Перезапустите приложение после восстановления сеанса.'
             self.c.changed.emit()
+
+    def _send(self, build):
+        if self.writer is None:
+            # Injected transports own their own dispatch.
+            self.bus.send(build())
+            return
+        try:
+            self.outgoing.put_nowait(build)
+        except Full:
+            # A stalled session bus must not block playback or grow the queue.
+            self._lost.emit()
 
     def handle(self, message):
         fields = message.header.fields
@@ -155,7 +207,7 @@ class Mpris(QObject):
                 raise ValueError('UnknownMethod')
         except ValueError as exc:
             reply = new_error(message, 'org.freedesktop.DBus.Error.' + str(exc))
-        self.bus.send(reply)
+        self._send(lambda: reply)
 
     def set_property(self, interface, name, value):
         if interface != PLAYER or name not in WRITABLE:
@@ -210,16 +262,30 @@ class Mpris(QObject):
         changed = {k:v for k,v in current.items() if self.last.get(k) != v}
         self.last = current
         if changed and self.bus:
-            self.bus.send(new_signal(DBusAddress(PATH, interface=PROPERTIES), 'PropertiesChanged',
+            self._send(lambda: new_signal(DBusAddress(PATH, interface=PROPERTIES), 'PropertiesChanged',
                                      'sa{sv}as', (PLAYER, changed, [])))
 
     def seeked(self, position):
         if self.bus:
-            self.bus.send(new_signal(DBusAddress(PATH, interface=PLAYER), 'Seeked', 'x', (int(position * 1_000_000),)))
+            self._send(lambda: new_signal(DBusAddress(PATH, interface=PLAYER), 'Seeked', 'x', (int(position * 1_000_000),)))
 
-    def close(self):
+    def close(self, flush=True):
         if self.notifier:
             self.notifier.setEnabled(False)
+        if self.writer:
+            try:
+                self.outgoing.put_nowait(None)
+                if flush:
+                    self.writer.join(.1)  # Allow Quit to reply before shutdown.
+            except Full:
+                pass
+            if self.writer.is_alive():
+                from socket import SHUT_RDWR
+                try:
+                    self.bus.sock.shutdown(SHUT_RDWR)
+                except OSError:
+                    pass
+            self.writer = None
         if self.bus:
             self.bus.close()
             self.bus = None

@@ -24,6 +24,48 @@ class QueueTests(unittest.TestCase):
     def playing(self, id):
         until(lambda: self.c.play_session is not None and self.c.state['currentId'] == id)
 
+    def test_explicit_next_overrides_forward_history_without_a_duplicate(self):
+        c = self.c
+        c.play('0')
+        self.playing('0')
+        c.next_track()
+        self.playing('1')
+        c.previous_track()
+        self.playing('0')
+        stream = c.play_session
+        c.play_next(self.tracks[14].row())
+        c.play_next(self.tracks[14].row())
+        self.assertIs(stream, c.play_session)
+        self.assertEqual(len(c.queue),60)
+        self.assertEqual([r['id'] for r in c.queue[:3]],['0','14','1'])
+        c.next_track()
+        self.playing('14')
+        c.play_next(self.tracks[0].row())
+        self.assertEqual(c.queue[c.queue_index]['id'],'14')
+        c.next_track()
+        self.playing('0')
+        self.assertEqual(len({r['id'] for r in c.queue}),60)
+
+    def test_selected_queue_origin_and_navigation_are_independent(self):
+        c = self.c
+        c.navigate('home')
+        c.play_collection(False)
+        self.playing('0')
+        self.assertEqual((c.state['view'],c.queue_page_key),('home','likes'))
+        c.pages['search'].update(status='ready',rows=[self.tracks[3].row()])
+        c.navigate('search')
+        c.save_scroll(137)
+        trip = c.studio.journey
+        trip.start([self.tracks[2].row(), self.tracks[4].row()], 'По звучанию')
+        self.playing('2')
+        self.assertEqual((c.state['view'], c.queue_page_key, c.state['source']),
+                         ('search','atlas','По звучанию'))
+        c.navigate('home')
+        c.back()
+        self.assertEqual(c.state['pageScroll'],137)
+        self.assertEqual([row['id'] for row in c.queue],['2','4'])
+        self.assertEqual(c.state['view'],'search')
+
     def test_shuffle_full_collection_restore_and_actual_previous(self):
         self.c.play('0'); self.playing('0')
         with patch('yanjaro.controller.random.shuffle', side_effect=lambda rows: rows.reverse()):
@@ -88,6 +130,9 @@ class QueueTests(unittest.TestCase):
         self.c.set_repeat('Track'); self.c.set_shuffle(True)
         self.api.wave_batch.return_value = WaveBatch('station','one',self.tracks[:4])
         self.c.start_wave('station')
+        self.assertTrue(self.c.state['finiteQueue'])
+        self.assertTrue(self.c.state['startingStation'])
+        until(lambda:self.c.wave_station=='station' and self.c.wave_started)
         self.playing('0')
         self.assertFalse(self.c.state['finiteQueue'])
         self.assertEqual(self.c.state['repeatMode'],'None')

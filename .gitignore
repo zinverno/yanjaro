@@ -6,3 +6,23 @@ build/
 dist/
 .env*
 *.log
+/*-private/
+/listening-*.json
+*.sqlite3*
+
+# Local-only music, model weights, numerical caches and indexes
+*.mp3
+*.flac
+*.wav
+*.ogg
+*.m4a
+*.opus
+*.onnx
+*.safetensors
+*.npy
+*.npz
+*.sqlite*
+*.db
+*.zip
+
+.venv-shaders/

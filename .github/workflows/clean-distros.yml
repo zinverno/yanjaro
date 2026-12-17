@@ -1,20 +1,12 @@
-name: Clean distribution checks
+name: Archived rc4 distribution checks
 
 on:
-  push:
-    branches: [main, chore/public-release-prep]
-    paths:
-      - '.github/workflows/clean-distros.yml'
-      - 'scripts/**'
-      - 'packaging/**'
-      - 'yanjaro/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'requirements.lock'
-      - 'MANIFEST.in'
-      - 'LICENSE*'
   pull_request:
     branches: [main]
+    paths:
+      - '.github/workflows/clean-distros.yml'
+      - 'packaging/aur/**'
+      - 'packaging/*rc4*'
   workflow_dispatch:
 
 permissions:
@@ -32,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: 1c83c3776de565ed57416015f32a7ddd999af29f
           fetch-depth: 0
           persist-credentials: false
       - name: Test pinned input preparation
@@ -48,7 +41,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: clean-${{ matrix.target }}-${{ github.sha }}-${{ github.run_attempt }}
+          name: archive-rc4-${{ matrix.target }}-${{ github.run_attempt }}
           path: dist/clean/${{ matrix.target }}/
           include-hidden-files: true
           if-no-files-found: error

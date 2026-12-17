@@ -3,7 +3,7 @@
 File lifecycle events carry mpv playlist IDs, independent from API request generations.
 No audio URLs or raw engine errors cross the public signals.
 """
-from PySide6.QtCore import QObject, Signal, Slot, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Signal, Slot, Qt
 
 
 class Player(QObject):
@@ -15,7 +15,7 @@ class Player(QObject):
     _event = Signal(str, object)
     FIELDS = {'time-pos': 'position', 'duration': 'duration', 'pause': 'paused',
               'seekable': 'seekable', 'paused-for-cache': 'buffering',
-              'seeking': 'seeking',
+              'seeking': 'seeking', 'speed': 'speed',
               'volume': 'volume', 'mute': 'muted'}
 
     def __init__(self, audio_output=None):
@@ -26,8 +26,12 @@ class Player(QObject):
         self.error = ''
         self.expected_duration = 0
         self.revision = 0
+        self._ending = None
         self.entry = None
         self._thread_entry = None  # Owned exclusively by mpv's event thread.
+        self._queued = None
+        self._prune = False
+        self._lead_in = False
         self._awaiting = False
         self._pending = []
         self._seeking = False
@@ -69,12 +73,19 @@ class Player(QObject):
                 elif kind == mpv.MpvEventID.PLAYBACK_RESTART:
                     self._event.emit('restart', (self._thread_entry, self.engine.time_pos))
             self.state['ready'] = True
-        except (ImportError, OSError, RuntimeError, ValueError):
-            self.error = 'Не удалось загрузить libmpv. Проверьте установку mpv и его библиотек.'
+        except (AttributeError, ImportError, OSError, RuntimeError, ValueError):
+            self.error = 'Не удалось загрузить libmpv. Проверьте системные библиотеки и запустите Sareo командой из инструкции по установке.'
 
     @Slot(str, object)
     def _receive(self, name, payload):
         entry, value = payload
+        if name == 'appended':
+            if self._queued and entry is self._queued[0]:
+                if isinstance(value, dict) and 'playlist_entry_id' in value:
+                    self._queued = (entry, value['playlist_entry_id'])
+                else:
+                    self.discard_next()
+            return
         if name == 'accepted':
             if entry != self.revision:
                 return
@@ -91,7 +102,7 @@ class Player(QObject):
             if entry == self.revision:
                 self._failure('Команда аудиодвижка не выполнена.')
             return
-        global_property = name in ('pause', 'volume', 'mute')
+        global_property = name in ('pause', 'volume', 'mute', 'speed')
         if not global_property:
             if self._awaiting:
                 self._pending = (self._pending + [(name, payload)])[-64:]
@@ -100,18 +111,37 @@ class Player(QObject):
                 return
         if name in self.FIELDS and value is not None:
             self.state[self.FIELDS[name]] = value
+            if name == 'time-pos' and self._lead_in and self.state['loaded'] and value > 0:
+                self._lead_in = False
+                self.started.emit()
         elif name == 'loaded':
             if self.state['loaded']:
                 return
+            if self._prune:
+                # Only now is the consumed item guaranteed not to be current.
+                self._prune = False
+                self._command('playlist-clear')
             self.state.update(value, loaded=True)
             if not self._full_duration():
                 return
-            self.started.emit()
+            # With gapless playback file-loaded may precede the audible boundary.
+            # mpv holds time-pos at zero while the previous PCM drains.
+            if not self._lead_in or self.state['position'] > 0:
+                self._lead_in = False
+                self.started.emit()
         elif name in ('ended', 'error'):
             self.entry = None
             self.state.update(loaded=False, buffering=False, seekable=False)
             if name == 'ended':
-                self.ended.emit()
+                # The synchronous next-track handler can call stop(). This
+                # playlist entry has already ended. Publish the new state once.
+                self._ending = self.revision
+                try:
+                    self.ended.emit()
+                finally:
+                    self._ending = None
+                    if self._queued:
+                        self.stop()
             else:
                 self._failure('Аудио не воспроизведено. Повторите запуск, чтобы получить новую ссылку.')
         elif name == 'restart' and self._seeking and value is not None:
@@ -131,6 +161,8 @@ class Player(QObject):
         return True
 
     def _failure(self, message):
+        if self._queued:
+            self.stop()
         self._awaiting = False
         self._pending = []
         self.entry = None
@@ -153,8 +185,38 @@ class Player(QObject):
         except (RuntimeError, ValueError):
             self._event.emit('command-error', (revision, None))
 
+    def append_next(self, path):
+        # A separate ticket protects against late replies after a queue edit.
+        ticket = object()
+        self._queued = (ticket, None)
+        def done(error, result):
+            self._event.emit('appended', (ticket, None if error else result))
+        try:
+            self.engine.command_async('loadfile', path, 'append', callback=done)
+        except (RuntimeError, ValueError):
+            self.discard_next()
+
+    def discard_next(self):
+        if self._queued:
+            self._queued = None
+            self._command('playlist-clear')
+
+    def adopt_next(self, duration):
+        if self._ending != self.revision or not self._queued or self._queued[1] is None:
+            return False
+        self.revision += 1
+        self.entry = self._queued[1]
+        self._queued = None
+        self._prune = True
+        self._lead_in = True
+        self._seeking = False
+        self.expected_duration = duration
+        self.state.update(position=0.0, duration=0.0, seeking=False)
+        return True
+
     def play(self, stream, paused=False):
         self.revision += 1
+        self._lead_in = False
         self.entry = None
         self._pending = []
         self._awaiting = True
@@ -180,16 +242,22 @@ class Player(QObject):
             self._command('seek', max(0, min(seconds, self.state['duration'])), 'absolute+exact')
 
     def stop(self):
+        finished = self._ending == self.revision
         self.revision += 1
         self.entry = None
         self._awaiting = False
         self._pending = []
         self._seeking = False
         self.expected_duration = 0
-        self._command('stop')
+        if not finished or self._queued:
+            self._command('stop')
+        self._queued = None
+        self._prune = False
+        self._lead_in = False
         # Stop is not a change of mpv's pause property; keep its observed value.
         self.state.update(loaded=False, position=0.0, duration=0.0, seekable=False, buffering=False)
-        self.changed.emit()
+        if not finished:
+            self.changed.emit()
 
     def set_volume(self, value):
         self._command('set', 'volume', max(0, min(value, 100)))
@@ -203,3 +271,4 @@ class Player(QObject):
         if self.engine:
             self.engine.terminate()
             self.engine = None
+        QCoreApplication.removePostedEvents(self, QEvent.Type.MetaCall)

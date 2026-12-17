@@ -1,16 +1,16 @@
 [Desktop Entry]
 Type=Application
-Name=Yanjaro Music
+Name=Sareo
 GenericName=Music Player
 GenericName[ru]=Музыкальный проигрыватель
-Comment=Unofficial Yandex Music client
-Comment[ru]=Неофициальный клиент Яндекс Музыки
+Comment=Music is a place · Local music and Yandex Music
+Comment[ru]=Своя музыка, открытые коллекции и Яндекс Музыка
 Exec=yanjaro
 TryExec=yanjaro
-Icon=yanjaro
+Icon=audio-x-generic
 Terminal=false
 Categories=AudioVideo;Audio;Player;Qt;
-Keywords=yanjaro;yandex music;music;player;
-Keywords[ru]=yanjaro;yandex music;яндекс музыка;яндекс;музыка;плеер;
+Keywords=sareo;yanjaro;yandex music;music;player;
+Keywords[ru]=sareo;yanjaro;yandex music;яндекс музыка;яндекс;музыка;плеер;
 StartupNotify=true
 StartupWMClass=yanjaro
