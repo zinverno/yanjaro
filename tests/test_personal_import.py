@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -52,6 +53,24 @@ class PersonalImport(unittest.TestCase):
         self.assertEqual((row['artist'],row['title'],row['album']),('Someone - Part','Title',''))
         row = library.owner_record(self.tone('Группа - Песня.flac',artist=' Автор   1 ', album='Сборник'))
         self.assertEqual((row['artist'],row['title'],row['album']),('Автор 1','Песня','Сборник'))
+
+    def test_folder_is_local_recursive_cancellable_and_ignores_links(self):
+        source = self.root / 'Мои записи'
+        nested = source / 'Второй диск'
+        nested.mkdir(parents=True)
+        outside = self.root / 'Чужой каталог'
+        outside.mkdir()
+        (outside / 'песня.wav').touch()
+        (source / 'playlist.m3u').touch()
+        (source / 'ссылка').symlink_to(outside, target_is_directory=True)
+        (nested / 'копия.wav').symlink_to(outside / 'песня.wav')
+        track = nested / 'Новая песня.FLAC'
+        track.touch()
+        event = Event()
+        selection = [str(source), 'relative.wav']
+        self.assertEqual(list(library.import_paths(selection, event)), [str(track)])
+        event.set()
+        self.assertEqual(list(library.import_paths(selection, event)), [])
 
     def test_container_precedence_local_only_and_invalid_values(self):
         path = self.root/'-a - Title.MP3'

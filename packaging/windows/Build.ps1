@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force dist\report | Out-Null
 [ordered]@{
     source = (git rev-parse HEAD)
     version = $version
-    compiler = (Get-Item $compiler).VersionInfo.ProductVersion
+    compiler = (Get-Item "$([IO.Path]::GetDirectoryName($compiler))\Compil32.exe").VersionInfo.ProductVersion
     compiler_sha256 = (Get-FileHash $compiler).Hash
     bytes = $file.Length
     signature = (Get-AuthenticodeSignature $file).Status.ToString()

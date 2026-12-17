@@ -1,6 +1,7 @@
 """Small public fixtures, no provider streams, personal music or physical audio device."""
 
 import tempfile
+import os
 import threading
 import unittest
 from pathlib import Path
@@ -19,6 +20,40 @@ except ImportError:
 
 @unittest.skipIf(np is None, "local DSP extras")
 class LivingRelief(unittest.TestCase):
+    def test_local_replacement_with_same_stamp_and_missing_file(self):
+        from yanjaro.local import stamp
+        from yanjaro.openmusic.store import file_hash
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'Старая запись.wav'
+            path.write_bytes(b'old')
+            source = path, stamp(path), file_hash(path)
+            path.write_bytes(b'new')
+            os.utime(path, ns=(source[1][-1], source[1][-1]))
+            with patch('yanjaro.relief.Popen') as launch:
+                with self.assertRaises(InterruptedError):
+                    decode(source, 0, threading.Event())
+                path.unlink()
+                with self.assertRaises(FileNotFoundError):
+                    decode(source, 0, threading.Event())
+                launch.assert_not_called()
+
+    def test_stalled_decoder_is_killed_and_reaped(self):
+        from yanjaro.local import stamp
+        from yanjaro.openmusic.store import file_hash
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'Тест с пробелами.wav'
+            path.write_bytes(b'watched')
+            source = path, stamp(path), file_hash(path)
+            with (patch('yanjaro.relief.Popen') as launch,
+                  patch('yanjaro.relief.which', return_value='ffmpeg'),
+                  patch('yanjaro.relief.monotonic', side_effect=[0, 31])):
+                proc = launch.return_value.__enter__.return_value
+                proc.poll.return_value = None
+                with self.assertRaises(InterruptedError):
+                    decode(source, 0, threading.Event())
+                proc.kill.assert_called_once()
+                launch.return_value.__exit__.assert_called_once()
+
     def test_components_and_deterministic_seek(self):
         hz = motion.RATE
         t = np.arange(hz * 3) / hz

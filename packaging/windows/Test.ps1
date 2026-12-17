@@ -54,7 +54,12 @@ function Test-Shortcut {
     foreach ($dll in $modules) {
         if (!$dll.FileName.StartsWith("$appDir\",[StringComparison]::OrdinalIgnoreCase)) { throw "External $($dll.ModuleName)" }
     }
-    if (!$proc.CloseMainWindow() -or !$proc.WaitForExit(30000) -or $proc.ExitCode -ne 0) { throw 'Shutdown failed' }
+    # Get-Process does not retain an exit handle unless it is opened before exit.
+    $handle = $proc.Handle
+    if (!$proc.CloseMainWindow()) { throw 'WM_CLOSE failed' }
+    if (!$proc.WaitForExit(30000)) { throw 'Shutdown timed out' }
+    Write-Host "Shortcut exit $($proc.ExitCode)"
+    if ($proc.ExitCode -ne 0) { throw "Shortcut exit code <$($proc.ExitCode)>" }
 }
 function Test-Session([string]$Mode, [string]$Zoom) {
     $env:QT_SCALE_FACTOR = $Zoom

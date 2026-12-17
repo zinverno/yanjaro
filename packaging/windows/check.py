@@ -9,6 +9,8 @@ import sys
 if sys.platform == 'win32':
     if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise RuntimeError('Use a disposable CI runner')
+    import faulthandler
+    faulthandler.dump_traceback_later(90, repeat=True)
 else:
     profile = Path(sys.argv[2]).resolve().parent / 'profile'
     os.environ['HOME'] = str(profile)
@@ -57,6 +59,7 @@ def until(test, what, timeout=30):
 
 
 def screenshot(name):
+    print('Grabbing', name, flush=True)
     image = window.grabWindow()
     assert not image.isNull() and image.save(str(out / (name + '.png')))
     assert len({image.pixel(x, y) for x in range(0, image.width(), 19)
