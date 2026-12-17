@@ -4,7 +4,7 @@
 </picture>
 
 <p align="center">
-  <a href="docs/start.en.md"><b>Run from source</b></a>　·　
+  <a href="https://github.com/zinverno/yanjaro/releases/download/sareo-beta-01.3/Sareo-Beta01.3-linux-x86_64.zip"><b>Download for Linux x86-64</b></a>　·　
   <a href="docs/start.en.md">Install</a>　·　
   <a href="docs/use.md">License</a>　·　
   <a href="README.md">Русский</a>
@@ -12,7 +12,7 @@
 
 **Sareo is a Linux player for your own music.** Start with a song you know. Explore tracks that sound close to it on a map, save a route through your collection or press **F11** to let the controls fade away.
 
-The Beta 01.3 installer is being prepared. Local playback needs no account. Sareo analyzes your MP3, FLAC and WAV files on your computer. The current interface is in Russian.
+Local playback needs no account. Sareo analyzes your MP3, FLAC and WAV files on your computer. The current interface is in Russian.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/listen-dark.png">

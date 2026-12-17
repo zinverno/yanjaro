@@ -4,7 +4,7 @@
 </picture>
 
 <p align="center">
-  <a href="docs/start.md"><b>Запустить из исходников</b></a>　·　
+  <a href="https://github.com/zinverno/yanjaro/releases/download/sareo-beta-01.3/Sareo-Beta01.3-linux-x86_64.zip"><b>Скачать для Linux x86-64</b></a>　·　
   <a href="docs/start.md">Установка</a>　·　
   <a href="docs/sound.md">Как это работает</a>　·　
   <a href="README.en.md">English</a>
@@ -12,7 +12,7 @@
 
 **Sareo — плеер для своей музыки на Linux.** Включи знакомую песню и посмотри, что звучит рядом с ней на карте. Из соседних треков можно собрать маршрут на вечер. А если хочется просто слушать, нажми **F11**.
 
-Установочный архив Beta 01.3 готовится к публикации. Для локальной музыки аккаунт не нужен. Анализ MP3, FLAC и WAV проходит на твоём компьютере.
+Для локальной музыки аккаунт не нужен. Анализ MP3, FLAC и WAV проходит на твоём компьютере.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/listen-dark.png">
@@ -39,7 +39,7 @@
 
 ## Первое прослушивание
 
-1. Открой [инструкцию запуска из исходников](docs/start.md).
+1. Скачай [Sareo для Linux x86-64](https://github.com/zinverno/yanjaro/releases/download/sareo-beta-01.3/Sareo-Beta01.3-linux-x86_64.zip) и пройди [установку](docs/start.md).
 2. В «Моих файлах» нажми «Добавить файлы». Для начала подойдут несколько знакомых песен.
 3. Подтверди локальный анализ и нажми «Слушать». Чтобы увидеть соседние треки, открой карту.
 

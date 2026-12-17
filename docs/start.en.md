@@ -2,7 +2,15 @@
 
 # First listen on Linux x86-64
 
-The Beta 01.3 installer is being prepared. To run from source, follow the [build commands](development.md).
+Download the [Linux installer](https://github.com/zinverno/yanjaro/releases/download/sareo-beta-01.3/Sareo-Beta01.3-linux-x86_64.zip) and [its checksum](https://github.com/zinverno/yanjaro/releases/download/sareo-beta-01.3/Sareo-Beta01.3-linux-x86_64.zip.sha256) to the same folder. Run these commands there, using a fresh extraction directory. Installation stops if the checksum differs.
+
+```bash
+sha256sum --check Sareo-Beta01.3-linux-x86_64.zip.sha256 &&
+  unzip Sareo-Beta01.3-linux-x86_64.zip -d sareo-install &&
+  bash sareo-install/Sareo-Beta01.3/install.sh
+```
+
+[Release assets](https://github.com/zinverno/yanjaro/releases/tag/sareo-beta-01.3) · [Build from source](development.md).
 
 Use a graphical session with D-Bus and PipeWire, uv, Python 3.13, FFmpeg and ffprobe. The installer targets Manjaro x86-64 with libplacebo.so.360, OpenSSL 4, libass, LuaJIT, libpulse and compatible system libraries. Other distributions may need a rebuild. Installing Python dependencies requires internet access or a populated uv cache.
 
