@@ -5,6 +5,8 @@ No audio URLs or raw engine errors cross the public signals.
 """
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Signal, Slot, Qt
 
+from .native import BIN, WINDOWS
+
 
 class Player(QObject):
     changed = Signal()
@@ -38,11 +40,15 @@ class Player(QObject):
         self._event.connect(self._receive, Qt.ConnectionType.QueuedConnection)
         try:
             import mpv
-            options = dict(vo='null', video=False, config=False, load_scripts=False,
-                           ytdl=False, terminal=False, msg_level='all=no',
+            options = dict(vo='null', video=False, config=False, terminal=False, msg_level='all=no',
                            audio_display='no', input_default_bindings=False,
                            resume_playback=False, save_position_on_quit=False,
                            cache_on_disk=False, network_timeout=10, volume=60)
+            if WINDOWS and (BIN / 'python313._pth').is_file():
+                # This libmpv has no script engines, so load-scripts and ytdl do not exist.
+                options.update(access_references=False, audio_file_auto='no', sub_auto='no')
+            else:
+                options.update(load_scripts=False, ytdl=False)
             if audio_output:
                 options['ao'] = audio_output
             self.engine = mpv.MPV(**options)
