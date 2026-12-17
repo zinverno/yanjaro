@@ -2,8 +2,18 @@
 from pathlib import Path
 from time import monotonic, sleep
 import json
+import os
 import tempfile
 import sys
+
+if sys.platform == 'win32':
+    if os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+        raise RuntimeError('Use a disposable CI runner')
+else:
+    profile = Path(sys.argv[2]).resolve().parent / 'profile'
+    os.environ['HOME'] = str(profile)
+    for kind in ('CONFIG', 'STATE', 'CACHE', 'DATA'):
+        os.environ['XDG_' + kind + '_HOME'] = str(profile / kind)
 
 start = monotonic()
 from yanjaro.native import WINDOWS, BIN, prepare_runtime, which
@@ -26,6 +36,8 @@ if WINDOWS:
     assert all(Path(which(x)).parent == BIN for x in ('ffmpeg', 'ffprobe'))
     assert (BIN / 'mpv-2.dll').is_file()
 import mpv
+if WINDOWS:
+    assert Path(mpv.dll).resolve() == BIN / 'mpv-2.dll'
 
 QQuickStyle.setStyle('Fusion')
 app = QGuiApplication(['Sareo'])
@@ -63,6 +75,26 @@ try:
     assert c.player.state['ready'], c.player.error
     until(lambda: not lib.busy, 'library')
     assert not lib.failed
+    mode = sys.argv[3] if len(sys.argv) > 3 else 'full'
+    if mode in ('restored', 'reinstalled'):
+        assert len(c.api.tracks) == 9
+        until(lambda: len(c.liked_ids) == 1, 'favorite after restart')
+        expected = json.loads((out.parent / 'full' / 'report.json').read_text(encoding='utf-8'))
+        assert c.studio.journey.saved[0]['ids'] == expected['route']
+        assert c.studio.settings['playerPinned']
+        if lib.canResume:
+            lib.retry()
+            until(lambda: not lib.busy, 'restart interrupted import')
+        lib.add([QUrl.fromLocalFile(str(media))], True)
+        until(lambda: not lib.busy, 'reimport')
+        assert not lib.failed and len(c.api.tracks) == 9
+        report['restored'] = True
+        assert abs(report['dpi'] - (1.5 if mode == 'restored' else 1)) < .01
+        c.show('files')
+        until(lambda: window.isExposed(), 'library window')
+        screenshot(mode)
+        sys.exit(0)
+    assert not c.api.tracks
     assert owner_record(first)['title'] == 'Спектр 1'
     assert len(decode(first)) > 0
     print('FFmpeg and metadata OK', flush=True)
@@ -86,6 +118,8 @@ try:
     assert window.findChild(QObject, 'paper').property('hardware')
     report['motion'] = motion.atPlayer()[:9]
     screenshot('listen')
+    if mode == 'first':
+        sys.exit(0)
     print(report, flush=True)
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
@@ -189,6 +223,25 @@ try:
         c.toggle_like(key, c.api.tracks[key].album_id)
     until(lambda: key in c.liked_ids, 'favorite')
     print('Map, similar and route OK', flush=True)
+    # Inspect rendered samples separately from the interactive null-output clock.
+    with tempfile.TemporaryDirectory() as tmp:
+        pcm = Path(tmp) / 'render.raw'
+        output = mpv.MPV(config=False, vo='null', video=False, ao='pcm', ao_pcm_file=str(pcm),
+                         ao_pcm_waveheader=False, audio_format='s16', audio_channels='stereo',
+                         audio_samplerate=44100, access_references=False)
+        try:
+            t = monotonic()
+            output.play(str(first))
+            until(lambda: pcm.exists() and pcm.stat().st_size > 8192, 'PCM output')
+            report['pcm_file_ms'] = round((monotonic() - t) * 1000)
+            until(lambda: output.idle_active, 'PCM end')
+        finally:
+            output.terminate()
+        import numpy as np
+        signal = np.fromfile(pcm, '<i2')
+        report['pcm_peak'] = int(abs(signal.astype(int)).max())
+        report['pcm_samples'] = len(signal)
+        assert report['pcm_peak'] > 100 and 15.9 < len(signal)/88200 < 16.1
     c.show('files')
     seq = [r['id'] for r in c.pages['files']['rows']]
     c.play(seq[1])

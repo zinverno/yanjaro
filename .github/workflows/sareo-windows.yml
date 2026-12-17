@@ -27,7 +27,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg
           python3 packaging/windows/fixtures.py dist/fixtures
           python3 packaging/windows/build.py native dist
-      - run: python3 packaging/windows/build.py materials dist
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        id: upstream
+        with:
+          path: |
+            dist/Sareo-sources.zip
+            dist/native/Qt-notices.zip
+          key: source-${{ hashFiles('packaging/windows/*.json', 'packaging/windows/NOTICES.md', 'packaging/windows/audio.sh', 'packaging/windows/build.py') }}
+      - if: steps.upstream.outputs.cache-hit != 'true'
+        run: python3 packaging/windows/build.py materials dist
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Sareo-sources
@@ -58,19 +66,17 @@ jobs:
         with:
           name: native
           path: dist
-      - name: First local recording in Qt Quick
-        run: |
-          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
-          Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion
-          @(Get-CimInstance Win32_SoundDevice) | Format-List Name,Status
-          Write-Host "Sound devices: $(@(Get-CimInstance Win32_SoundDevice).Count)"
-          python packaging/windows/build.py assemble dist
-          if ($LASTEXITCODE) { throw 'Assembly failed' }
-          $root = $PWD.Path
-          $env:LOCALAPPDATA = "$env:RUNNER_TEMP\Локальный профиль"
-          $env:PATH = "$env:SystemRoot\System32"
-          Set-Location $env:RUNNER_TEMP
-          & "$root\dist\app\python.exe" -I -B -X utf8 -u "$root\packaging\windows\check.py" "$root\dist\fixtures" "$root\dist\report"
+      - name: Package per-user setup
+        run: ./packaging/windows/Build.ps1 -UseNative
+      - name: Exercise installed GUI and preserve the music
+        run: ./packaging/windows/Test.ps1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Sareo-Windows-x64
+          path: dist/installer
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:

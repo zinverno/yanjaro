@@ -1,0 +1,6 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.rc text eol=lf
+*.c text eol=lf
+*.json text eol=lf
+*.ico binary
